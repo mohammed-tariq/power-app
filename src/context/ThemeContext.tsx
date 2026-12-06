@@ -1,75 +1,18 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-import { Appearance, useColorScheme as useSystemColorScheme } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useContext, useMemo } from 'react';
 
-const STORAGE_KEY = '@power_app_theme_pref';
-
-export type ThemePreference = 'light' | 'dark' | 'system';
-
+/**
+ * v2 "Night Garden" design is dark-only. The context stays so existing screens that read
+ * `isDark` keep working; it always resolves to dark.
+ */
 type Ctx = {
-  preference: ThemePreference;
-  setPreference: (p: ThemePreference) => void;
-  /** Resolved scheme after applying preference + system */
-  colorScheme: 'light' | 'dark';
-  isDark: boolean;
+  colorScheme: 'dark';
+  isDark: true;
 };
 
 const ThemeContext = createContext<Ctx | undefined>(undefined);
 
-function resolveScheme(pref: ThemePreference, system: 'light' | 'dark' | null | undefined): 'light' | 'dark' {
-  if (pref === 'system') return system === 'dark' ? 'dark' : 'light';
-  return pref;
-}
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const system = useSystemColorScheme();
-  const [preference, setPreferenceState] = useState<ThemePreference>('system');
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (!cancelled && (raw === 'light' || raw === 'dark' || raw === 'system')) {
-          setPreferenceState(raw);
-        }
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const setPreference = useCallback((p: ThemePreference) => {
-    setPreferenceState(p);
-    void AsyncStorage.setItem(STORAGE_KEY, p);
-  }, []);
-
-  const colorScheme = useMemo(
-    () => resolveScheme(preference, system ?? Appearance.getColorScheme()),
-    [preference, system],
-  );
-  const isDark = colorScheme === 'dark';
-
-  const value = useMemo(
-    () => ({
-      preference,
-      setPreference,
-      colorScheme,
-      isDark,
-    }),
-    [preference, setPreference, colorScheme, isDark],
-  );
-
+  const value = useMemo<Ctx>(() => ({ colorScheme: 'dark', isDark: true }), []);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

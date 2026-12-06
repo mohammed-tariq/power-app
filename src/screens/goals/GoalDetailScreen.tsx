@@ -57,20 +57,20 @@ export function GoalDetailScreen() {
     navigation.navigate('GoalEdit', { goalId });
   };
 
-  const ink = isDark ? '#F3F2EE' : '#1C1B19';
+  const ink = isDark ? '#ECF2EE' : '#ECF2EE';
 
   return (
     <View className={`flex-1 ${isDark ? 'bg-dsurface' : 'bg-surface'}`} style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center justify-between border-b border-ink-faint/15 px-4 py-3 dark:border-dink-muted/20">
         <Pressable onPress={() => navigation.goBack()} hitSlop={12} className="flex-row items-center gap-1">
-          <Ionicons name="chevron-back" size={22} color={isDark ? '#F3F2EE' : '#1B4332'} />
-          <Text className="text-base text-accent-dark dark:text-accent-soft">Back</Text>
+          <Ionicons name="chevron-back" size={22} color={isDark ? '#ECF2EE' : '#3DD68C'} />
+          <Text className="text-base text-accent-dark dark:text-accent">Back</Text>
         </Pressable>
         <Text className="text-lg font-semibold text-ink dark:text-dink">Goal</Text>
         {loaded && !missing ? (
           <Pressable onPress={openEdit} hitSlop={12} className="flex-row items-center gap-1">
-            <Text className="text-base font-semibold text-accent-dark dark:text-accent-soft">Edit</Text>
-            <Ionicons name="create-outline" size={18} color={isDark ? '#52B788' : '#1B4332'} />
+            <Text className="text-base font-semibold text-accent-dark dark:text-accent">Edit</Text>
+            <Ionicons name="create-outline" size={18} color={isDark ? '#3DD68C' : '#3DD68C'} />
           </Pressable>
         ) : (
           <View className="w-[72px]" />
@@ -91,7 +91,7 @@ export function GoalDetailScreen() {
               {title || 'Untitled'}
             </Text>
 
-            <Text className="mt-3 text-sm text-accent-dark dark:text-accent-soft">
+            <Text className="mt-3 text-sm text-accent-dark dark:text-accent">
               {GOAL_HORIZON_LABEL[horizon] ?? horizon}
               {targetDate != null ? ` · Complete by ${format(new Date(targetDate), 'MMM d, yyyy')}` : ''}
             </Text>

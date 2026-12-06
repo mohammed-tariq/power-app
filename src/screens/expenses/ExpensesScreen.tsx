@@ -197,7 +197,7 @@ export function ExpensesScreen() {
       <View className="flex-row items-center justify-between px-5 pb-2">
         {canBack ? (
           <Pressable onPress={() => navigation.goBack()} className="p-2" hitSlop={8}>
-            <Ionicons name="chevron-back" size={28} color={isDark ? '#F3F2EE' : '#1C1B19'} />
+            <Ionicons name="chevron-back" size={28} color={isDark ? '#ECF2EE' : '#ECF2EE'} />
           </Pressable>
         ) : (
           <View className="w-10" />
@@ -221,14 +221,14 @@ export function ExpensesScreen() {
           </Text>
           <Text className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">
             Lets the app suggest an expense sheet when Wallet / Pay apps post a payment notification.
-            Tap to open system settings and allow Power App.
+            Tap to open system settings and allow Ihsan.
           </Text>
         </Pressable>
       ) : null}
 
       {Platform.OS === 'android' && listenerOn === true ? (
         <View className="mx-5 mb-3 rounded-2xl border border-accent/30 bg-accent/8 px-4 py-2.5 dark:bg-accent/15">
-          <Text className="text-xs font-medium text-accent-dark dark:text-accent-soft">
+          <Text className="text-xs font-medium text-accent-dark dark:text-accent">
             Auto-log active — payment notifications can open the quick add sheet.
           </Text>
         </View>
@@ -257,7 +257,7 @@ export function ExpensesScreen() {
 
       <View className="mx-5 mb-3 rounded-2xl border border-accent-soft bg-white p-4 dark:border-accent/30 dark:bg-dsurface-card">
         <Text className={`text-xs uppercase ${muted}`}>Total spend · {PERIOD_LABEL[period]}</Text>
-        <Text className="mt-1 text-2xl font-bold tabular-nums text-accent-dark dark:text-accent-soft">
+        <Text className="mt-1 text-2xl font-bold tabular-nums text-accent-dark dark:text-accent">
           {fxLoaded ? formatAmountAed(totalSpend) : '…'}
         </Text>
         <View className="mt-3 flex-row flex-wrap items-center gap-2">
@@ -294,7 +294,7 @@ export function ExpensesScreen() {
         >
           <View className="min-w-0 flex-1 flex-row items-center gap-3">
             <View className="rounded-2xl bg-accent/12 p-2.5 dark:bg-accent/18">
-              <Ionicons name="pie-chart-outline" size={22} color={isDark ? '#52B788' : '#1B4332'} />
+              <Ionicons name="pie-chart-outline" size={22} color={isDark ? '#3DD68C' : '#3DD68C'} />
             </View>
             <View className="min-w-0 flex-1">
               <Text className={`text-base font-semibold ${main}`}>Category spend</Text>
@@ -303,7 +303,7 @@ export function ExpensesScreen() {
               </Text>
             </View>
           </View>
-          <Ionicons name={showBreakdown ? 'chevron-up' : 'chevron-down'} size={22} color={isDark ? '#A39E97' : '#6B6560'} />
+          <Ionicons name={showBreakdown ? 'chevron-up' : 'chevron-down'} size={22} color={isDark ? '#9AA8A1' : '#6F7D76'} />
         </Pressable>
 
         {showBreakdown ? (
@@ -320,7 +320,7 @@ export function ExpensesScreen() {
                   <View className="flex-row items-start justify-between gap-3">
                     <View className="min-w-0 flex-1 flex-row items-center gap-3">
                       <View className="h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 dark:bg-accent/16">
-                        <Ionicons name={c.icon} size={22} color={isDark ? '#52B788' : '#1B4332'} />
+                        <Ionicons name={c.icon} size={22} color={isDark ? '#3DD68C' : '#3DD68C'} />
                       </View>
                       <View className="min-w-0 flex-1">
                         <Text className={`text-[15px] font-semibold ${main}`} numberOfLines={1}>
@@ -343,7 +343,7 @@ export function ExpensesScreen() {
                         width: `${shareOfTop}%`,
                         height: '100%',
                         borderRadius: 999,
-                        backgroundColor: isDark ? '#52B788' : '#2D6A4F',
+                        backgroundColor: isDark ? '#3DD68C' : '#3DD68C',
                         opacity: amt <= 0 ? 0.35 : 1,
                       }}
                     />
@@ -358,7 +358,7 @@ export function ExpensesScreen() {
       <View className="mx-5 mb-3">
         <View className="flex-row items-center gap-2">
           <View className="rounded-xl bg-accent/12 p-2 dark:bg-accent/18">
-            <Ionicons name="flag-outline" size={20} color={isDark ? '#52B788' : '#1B4332'} />
+            <Ionicons name="flag-outline" size={20} color={isDark ? '#3DD68C' : '#3DD68C'} />
           </View>
           <View className="min-w-0 flex-1">
             <Text className={`text-base font-semibold ${main}`}>Monthly budgets</Text>
@@ -387,13 +387,13 @@ export function ExpensesScreen() {
               : ratio >= 0.85
                 ? '#D97706'
                 : isDark
-                  ? '#52B788'
-                  : '#2D6A4F';
-          let barFill = '#2D6A4F';
+                  ? '#3DD68C'
+                  : '#3DD68C';
+          let barFill = '#3DD68C';
           if (hasCap) {
             if (over) barFill = '#C1121F';
             else if (ratio >= 0.85) barFill = '#D97706';
-            else barFill = isDark ? '#52B788' : '#2D6A4F';
+            else barFill = isDark ? '#3DD68C' : '#3DD68C';
           }
           const trackBg = isDark ? 'bg-white/10' : 'bg-ink-faint/25';
           return (
@@ -407,7 +407,7 @@ export function ExpensesScreen() {
                 <View className="flex-row items-start justify-between gap-2">
                   <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
                     <View className="h-10 w-10 items-center justify-center rounded-xl bg-accent/10 dark:bg-accent/16">
-                      <Ionicons name={c.icon} size={20} color={isDark ? '#52B788' : '#1B4332'} />
+                      <Ionicons name={c.icon} size={20} color={isDark ? '#3DD68C' : '#3DD68C'} />
                     </View>
                     <View className="min-w-0 flex-1">
                       <Text className={`text-[15px] font-semibold ${main}`} numberOfLines={1}>
@@ -436,7 +436,7 @@ export function ExpensesScreen() {
                       >
                         <Text
                           className={`text-[11px] font-bold uppercase tracking-wide ${
-                            ratio >= 0.85 ? 'text-amber-700 dark:text-amber-400' : 'text-accent-dark dark:text-accent-soft'
+                            ratio >= 0.85 ? 'text-amber-700 dark:text-amber-400' : 'text-accent-dark dark:text-accent'
                           }`}
                         >
                           {ratio >= 0.85 ? 'Tight' : 'On track'}
@@ -447,7 +447,7 @@ export function ExpensesScreen() {
                         <Text className={`text-[11px] font-semibold uppercase tracking-wide ${muted}`}>Open</Text>
                       </View>
                     )}
-                    <Ionicons name="chevron-forward" size={16} color={isDark ? '#6B6560' : '#A39E97'} />
+                    <Ionicons name="chevron-forward" size={16} color={isDark ? '#6F7D76' : '#9AA8A1'} />
                   </View>
                 </View>
 
@@ -491,7 +491,7 @@ export function ExpensesScreen() {
 
   return (
     <View className="flex-1 bg-surface dark:bg-dsurface" style={{ paddingTop: insets.top + 8 }}>
-      <FlatList
+      <FlatList keyboardShouldPersistTaps="handled"
         data={expenses}
         keyExtractor={(e) => e.id}
         ListHeaderComponent={header}
@@ -512,12 +512,12 @@ export function ExpensesScreen() {
               <View className="flex-row">
                 <View
                   className="w-[3px] self-stretch"
-                  style={{ backgroundColor: isDark ? '#52B788' : '#2D6A4F' }}
+                  style={{ backgroundColor: isDark ? '#3DD68C' : '#3DD68C' }}
                 />
                 <View className="min-w-0 flex-1 flex-row items-center justify-between px-4 py-3">
                   <View className="min-w-0 flex-1 pr-2">
                     <View className="flex-row items-center gap-2">
-                      <Ionicons name={icon} size={18} color={isDark ? '#52B788' : '#1B4332'} />
+                      <Ionicons name={icon} size={18} color={isDark ? '#3DD68C' : '#3DD68C'} />
                       <Text className={`text-base font-semibold ${main}`} numberOfLines={2}>
                         {item.title}
                       </Text>
@@ -634,7 +634,7 @@ export function ExpensesScreen() {
           onPress={() => openQuickAdd()}
           className="flex-row items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 active:opacity-90"
         >
-          <Ionicons name="add-circle-outline" size={22} color="#fff" />
+          <Ionicons name="add-circle-outline" size={22} color="#0D1311" />
           <Text className="text-base font-semibold text-white">Add expense</Text>
         </Pressable>
       </View>

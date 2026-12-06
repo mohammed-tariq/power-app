@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { deleteNoteNode, getAllNoteNodes, insertNoteNode } from '../../db/repos'
 import type { NoteNodeRow } from '../../db/types';
 import type { PointsNotesStackParamList } from '../../navigation/RootNavigator';
 import { buildNoteChildrenMap, flattenVisibleNoteTree, folderIds } from '../../utils/noteTree';
+import { showAlert } from '../../components/Dialog';
 
 type Nav = NativeStackNavigationProp<PointsNotesStackParamList, 'PointsNotesHome'>;
 
@@ -101,7 +102,7 @@ export function PointsNotesHomeScreen() {
   };
 
   const confirmDelete = (node: NoteNodeRow) => {
-    Alert.alert('Delete?', node.title, [
+    showAlert('Delete?', node.title, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -116,7 +117,7 @@ export function PointsNotesHomeScreen() {
   };
 
   const onFolderLongPress = (folder: NoteNodeRow) => {
-    Alert.alert(folder.title, 'Add inside this folder', [
+    showAlert(folder.title, 'Add inside this folder', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'New subfolder',
@@ -154,6 +155,16 @@ export function PointsNotesHomeScreen() {
   return (
     <View className={`flex-1 ${bg}`} style={{ paddingTop: insets.top + 8 }}>
       <View className="px-5 pb-3">
+        {navigation.canGoBack() ? (
+          <Pressable
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            className="mb-3 h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card"
+          >
+            <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
+          </Pressable>
+        ) : null}
         <Text className={`text-2xl font-semibold ${ink}`}>Notes</Text>
         <Text className={`mt-1 text-sm ${muted}`}>
           Explorer tree (like VS Code). Tap folders to expand; long-press a folder to add inside.
@@ -165,14 +176,14 @@ export function PointsNotesHomeScreen() {
           onPress={() => setPrompt({ mode: 'root', kind: 'folder' })}
           className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/10 py-3 active:opacity-80"
         >
-          <Ionicons name="folder-open-outline" size={20} color="#1B4332" />
+          <Ionicons name="folder-open-outline" size={20} color="#3DD68C" />
           <Text className="text-sm font-semibold text-accent-dark">Folder</Text>
         </Pressable>
         <Pressable
           onPress={() => setPrompt({ mode: 'root', kind: 'page' })}
           className="flex-1 flex-row items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/10 py-3 active:opacity-80"
         >
-          <Ionicons name="document-text-outline" size={20} color="#1B4332" />
+          <Ionicons name="document-text-outline" size={20} color="#3DD68C" />
           <Text className="text-sm font-semibold text-accent-dark">Page</Text>
         </Pressable>
       </View>

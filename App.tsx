@@ -1,25 +1,68 @@
 import './global.css';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { DeveloperBootOverlay } from './src/components/DeveloperBootOverlay';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+} from '@expo-google-fonts/inter';
+import { NotoNaskhArabic_500Medium } from '@expo-google-fonts/noto-naskh-arabic';
+import {
+  SpaceGrotesk_500Medium,
+  SpaceGrotesk_600SemiBold,
+  SpaceGrotesk_700Bold,
+} from '@expo-google-fonts/space-grotesk';
+import { useFonts } from 'expo-font';
+
+import { LaunchOverlay } from './src/components/LaunchOverlay';
+import { DialogHost } from './src/components/Dialog';
 import { DatabaseProvider } from './src/context/DatabaseContext';
 import { ExpenseQuickAddProvider } from './src/context/ExpenseQuickAddContext';
-import { ThemeProvider, useTheme } from './src/context/ThemeContext';
-import { darkNavTheme, lightNavTheme, RootNavigation } from './src/navigation/RootNavigator';
+import { SyncProvider } from './src/context/SyncContext';
+import { ThemeProvider } from './src/context/ThemeContext';
+import { navTheme, RootNavigation, type RootStackParamList } from './src/navigation/RootNavigator';
+import { ng } from './src/theme/nightGarden';
+import { loadMoneyDisplay } from './src/utils/moneyDisplay';
+import { NotificationsBridge } from './src/notifications/NotificationsBridge';
+
+void loadMoneyDisplay();
+
+/** Deep links: the Ask AI widget opens ihsan://ask; notifications open the screen they're about. */
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['ihsan://'],
+  config: {
+    screens: {
+      Main: {
+        screens: {
+          Home: 'today',
+          Ask: 'ask',
+          Spiritual: 'deen',
+          Money: 'money',
+          GoalsTasks: { screens: { Focus: 'plan', TaskDetail: 'task/:taskId' } },
+        },
+      },
+      Streaks: 'habits',
+      Review: 'review',
+      Subscriptions: 'subscriptions',
+      Debts: 'debts',
+      Notifications: 'notifications',
+    },
+  },
+};
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Dark-only (v2 Night Garden): `dark` class keeps pre-v2 screens on their dark variants. */
 function ThemedAppShell({ children }: { children: React.ReactNode }) {
-  const { isDark } = useTheme();
   return (
-    <View className={`flex-1 ${isDark ? 'dark' : ''}`} style={{ flex: 1 }}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+    <View className="dark flex-1" style={{ flex: 1, backgroundColor: ng.bg }}>
+      <StatusBar style="light" />
       {children}
     </View>
   );
@@ -30,15 +73,17 @@ function ThemedAppShell({ children }: { children: React.ReactNode }) {
  * updates don’t remount React Navigation (which caused NavigationStateContext errors).
  */
 function AppNavigation() {
-  const { isDark } = useTheme();
   return (
-    <NavigationContainer theme={isDark ? darkNavTheme : lightNavTheme}>
+    <NavigationContainer theme={navTheme} linking={linking}>
       <DatabaseProvider>
-        <ExpenseQuickAddProvider>
-          <ThemedAppShell>
-            <RootNavigation />
-          </ThemedAppShell>
-        </ExpenseQuickAddProvider>
+        <SyncProvider>
+          <ExpenseQuickAddProvider>
+            <ThemedAppShell>
+              <RootNavigation />
+            </ThemedAppShell>
+            <NotificationsBridge />
+          </ExpenseQuickAddProvider>
+        </SyncProvider>
       </DatabaseProvider>
     </NavigationContainer>
   );
@@ -46,23 +91,34 @@ function AppNavigation() {
 
 export default function App() {
   const [androidBootDone, setAndroidBootDone] = useState(Platform.OS !== 'android');
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    SpaceGrotesk_500Medium,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+    NotoNaskhArabic_500Medium,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
 
   const onAndroidBootDone = useCallback(() => {
     setAndroidBootDone(true);
   }, []);
 
   useEffect(() => {
-    void SplashScreen.hideAsync();
-  }, []);
+    if (fontsReady) void SplashScreen.hideAsync();
+  }, [fontsReady]);
+
+  if (!fontsReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppNavigation />
-          {Platform.OS === 'android' && !androidBootDone && (
-            <DeveloperBootOverlay onDone={onAndroidBootDone} />
-          )}
+          <DialogHost />
+          {!androidBootDone && <LaunchOverlay onDone={onAndroidBootDone} />}
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -28,16 +27,11 @@ import {
 import type { TaskExpiryKind, TaskRecurrence } from '../../db/types';
 import { computeDueAt, EXPIRY_KIND_LABEL } from '../../utils/taskExpiry';
 import type { GoalsTasksStackParamList } from '../../navigation/RootNavigator';
+import { showAlert } from '../../components/Dialog';
+import { RepeatPicker } from '../../components/RepeatPicker';
+import { TimeField } from '../../components/ui/kit';
 
 type Route = RouteProp<GoalsTasksStackParamList, 'TaskEdit'>;
-
-const recurrences: { key: TaskRecurrence; label: string }[] = [
-  { key: 'daily', label: 'Daily' },
-  { key: 'weekly', label: 'Weekly' },
-  { key: 'weekend', label: 'Weekend' },
-  { key: 'monthly', label: 'Monthly' },
-  { key: 'none', label: 'One-off' },
-];
 
 const expiryOptions: { key: TaskExpiryKind; label: string }[] = [
   { key: null, label: 'No deadline' },
@@ -70,12 +64,13 @@ export function TaskEditScreen() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [recurrence, setRecurrence] = useState<TaskRecurrence>('daily');
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('none');
   const [expiryKind, setExpiryKind] = useState<TaskExpiryKind>(null);
   const [customDate, setCustomDate] = useState(() => startOfDay(addDays(new Date(), 1)));
   const [showAndroidDate, setShowAndroidDate] = useState(false);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [sketch, setSketch] = useState<SketchData | null>(null);
+  const [remind, setRemind] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!db || !taskId) return;
@@ -89,6 +84,7 @@ export function TaskEditScreen() {
         setCustomDate(startOfDay(new Date(row.due_at)));
       }
       setImageUri(row.image_uri);
+      setRemind(row.remind_time ?? null);
       if (row.sketch_json) {
         try {
           setSketch(JSON.parse(row.sketch_json) as SketchData);
@@ -106,7 +102,7 @@ export function TaskEditScreen() {
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission', 'Photo access is needed to attach images.');
+      showAlert('Permission', 'Photo access is needed to attach images.');
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -120,7 +116,7 @@ export function TaskEditScreen() {
 
   const save = async () => {
     if (!db || !title.trim()) {
-      Alert.alert('Missing title', 'Please enter a task title.');
+      showAlert('Missing title', 'Please enter a task title.');
       return;
     }
     const sketchJson = sketch?.strokes?.length ? JSON.stringify(sketch) : null;
@@ -142,6 +138,7 @@ export function TaskEditScreen() {
         sketch_json: sketchJson,
         expiry_kind: expiryKind,
         due_at: dueAt,
+        remind_time: remind,
       });
     } else {
       const row = await insertTask(db, {
@@ -151,6 +148,7 @@ export function TaskEditScreen() {
         sketch_json: sketchJson,
         expiry_kind: expiryKind,
         due_at: dueAt,
+        remind_time: remind,
       });
       let finalImage = imageUri;
       if (imageUri?.startsWith('file')) {
@@ -186,31 +184,21 @@ export function TaskEditScreen() {
           value={title}
           onChangeText={setTitle}
           placeholder="What needs doing?"
-          placeholderTextColor="#A39E97"
+          placeholderTextColor="#9AA8A1"
           className="rounded-2xl border border-ink-faint/25 bg-white px-4 py-3 text-base text-ink"
         />
 
         <Text className="mb-2 mt-5 text-xs font-semibold uppercase text-ink-muted">
-          Recurrence
+          Repeat
         </Text>
-        <View className="flex-row flex-wrap gap-2">
-          {recurrences.map((r) => (
-            <Pressable
-              key={r.key}
-              onPress={() => setRecurrence(r.key)}
-              className={`rounded-full px-4 py-2 ${
-                recurrence === r.key ? 'bg-accent' : 'bg-white border border-ink-faint/25'
-              }`}
-            >
-              <Text
-                className={`text-sm font-medium ${
-                  recurrence === r.key ? 'text-white' : 'text-ink-muted'
-                }`}
-              >
-                {r.label}
-              </Text>
-            </Pressable>
-          ))}
+        <RepeatPicker
+          value={recurrence}
+          onChange={(v) => setRecurrence(v as TaskRecurrence)}
+          start={new Date(computeDueAt(expiryKind, expiryKind === 'custom' ? customDate.getTime() : null) ?? Date.now())}
+        />
+
+        <View className="mt-5">
+          <TimeField label="Remind me (on the due day)" value={remind} onChange={setRemind} />
         </View>
 
         <Text className="mb-2 mt-5 text-xs font-semibold uppercase text-ink-muted">
@@ -293,7 +281,7 @@ export function TaskEditScreen() {
           value={description}
           onChangeText={setDescription}
           placeholder="Notes, links, context…"
-          placeholderTextColor="#A39E97"
+          placeholderTextColor="#9AA8A1"
           multiline
           className="min-h-[100px] rounded-2xl border border-ink-faint/25 bg-white px-4 py-3 text-base text-ink"
           textAlignVertical="top"
@@ -314,7 +302,7 @@ export function TaskEditScreen() {
             />
           ) : (
             <View className="items-center">
-              <Ionicons name="image-outline" size={32} color="#6B6560" />
+              <Ionicons name="image-outline" size={32} color="#6F7D76" />
               <Text className="mt-2 text-sm text-ink-muted">Tap to attach</Text>
             </View>
           )}

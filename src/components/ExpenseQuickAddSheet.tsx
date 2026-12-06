@@ -11,12 +11,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme } from '../context/ThemeContext';
 import {
   DEFAULT_EXPENSE_CATEGORY,
   EXPENSE_CATEGORIES,
   type ExpenseCategoryId,
 } from '../data/expenseCategories';
+import { ng } from '../theme/nightGarden';
+
+/** Labels that fit the 4-column grid. */
+const SHORT_LABEL: Partial<Record<ExpenseCategoryId, string>> = {
+  weekend_fun: 'Fun',
+  entertainment: 'Movies',
+  internet_bills: 'Bills',
+};
 
 const AUTO_DISMISS_MS = 60_000;
 
@@ -37,6 +44,8 @@ type Props = {
   initialTitle?: string;
   /** Optional note hint */
   initialNotes?: string;
+  /** Opened by the Wallet notification listener (changes the header copy). */
+  fromWallet?: boolean;
 };
 
 export function ExpenseQuickAddSheet({
@@ -46,9 +55,9 @@ export function ExpenseQuickAddSheet({
   initialAmount = '',
   initialTitle = '',
   initialNotes = '',
+  fromWallet = false,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { isDark } = useTheme();
   const amountRef = useRef<TextInput>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -74,10 +83,6 @@ export function ExpenseQuickAddSheet({
     return () => clearTimeout(id);
   }, [visible]);
 
-  const main = isDark ? 'text-dink' : 'text-ink';
-  const muted = isDark ? 'text-dink-muted' : 'text-ink-muted';
-  const card = isDark ? 'bg-dsurface-card' : 'bg-white';
-
   const submit = async () => {
     const cleaned = amount.replace(/,/g, '.').replace(/[^\d.]/g, '');
     const n = parseFloat(cleaned);
@@ -97,112 +102,114 @@ export function ExpenseQuickAddSheet({
     }
   };
 
+  const amountOk = parseFloat(amount.replace(/,/g, '.').replace(/[^\d.]/g, '')) > 0;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         className="flex-1 justify-end"
       >
-        <Pressable className="flex-1 bg-black/50" onPress={onClose} accessibilityLabel="Dismiss" />
+        <Pressable className="flex-1 bg-black/60" onPress={onClose} accessibilityLabel="Dismiss" />
         <View
-          className={`rounded-t-3xl border-t border-ink-faint/15 ${card}`}
-          style={{ paddingBottom: Math.max(insets.bottom, 16) }}
+          accessibilityViewIsModal
+          accessibilityLabel="Log payment"
+          className="gap-4 rounded-t-[28px] border-t border-ng-line bg-ng-card px-5 pt-3"
+          style={{ paddingBottom: Math.max(insets.bottom, 16) + 12 }}
         >
-          <View className="mx-auto mt-2 h-1 w-10 rounded-full bg-ink-faint/30 dark:bg-dink-muted/40" />
-          <View className="px-5 pt-4">
-            <Text className={`text-center text-xs font-semibold uppercase tracking-wider text-accent dark:text-accent-soft`}>
-              Log expense
-            </Text>
-            <Text className={`mt-1 text-center text-sm ${muted}`}>
-              AED · auto-dismisses in 60s if you leave it
-            </Text>
-
-            <Text className={`mb-1 mt-5 text-xs font-semibold uppercase ${muted}`}>Amount</Text>
-            <View
-              className={`flex-row items-center rounded-2xl border border-ink-faint/25 px-4 py-3 dark:border-dink-muted/35 ${
-                isDark ? 'bg-dsurface' : 'bg-surface-muted'
-              }`}
+          <View className="h-[5px] w-10 self-center rounded-full bg-ng-line-strong" />
+          <View className="flex-row items-center gap-3">
+            <View className="h-11 w-11 items-center justify-center rounded-[14px] bg-ng-emerald-soft">
+              <Ionicons name="card-outline" size={22} color={ng.emerald} />
+            </View>
+            <View className="flex-1 gap-0.5">
+              <Text className="font-display text-lg text-ng-ink">{fromWallet ? 'Payment spotted' : 'Log expense'}</Text>
+              <Text className="font-inter text-[13px] text-ng-muted">
+                {fromWallet ? 'Just now · 2 quick questions' : 'Amount and category, that is all'}
+              </Text>
+            </View>
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+              className="h-10 w-10 items-center justify-center rounded-xl bg-ng-raised"
             >
-              <Text className="text-lg font-bold text-accent dark:text-accent-soft">AED</Text>
+              <Ionicons name="close" size={18} color={ng.muted} />
+            </Pressable>
+          </View>
+
+          <View className="gap-1.5">
+            <Text nativeID="qa-amount" className="font-inter text-[13px] text-ng-muted">
+              1. How much?
+            </Text>
+            <View
+              className="h-[60px] flex-row items-center gap-2.5 rounded-2xl bg-ng-bg px-4"
+              style={{ borderWidth: 1.5, borderColor: ng.emerald }}
+            >
+              <Text className="font-inter-semibold text-lg text-ng-muted">AED</Text>
               <TextInput
                 ref={amountRef}
+                accessibilityLabelledBy="qa-amount"
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
-                placeholderTextColor="#A39E97"
-                className={`ml-3 flex-1 text-2xl font-semibold tabular-nums ${main}`}
+                placeholderTextColor={ng.faint}
+                className="min-w-0 flex-1 font-display-bold text-[28px] text-ng-ink"
                 selectTextOnFocus
               />
             </View>
+          </View>
 
-            <Text className={`mb-2 mt-4 text-xs font-semibold uppercase ${muted}`}>Category</Text>
-            <View className="flex-row flex-wrap gap-2">
+          <View className="gap-2">
+            <Text className="font-inter text-[13px] text-ng-muted">2. What for?</Text>
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
               {EXPENSE_CATEGORIES.map((c) => {
                 const on = category === c.id;
                 return (
                   <Pressable
                     key={c.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
                     onPress={() => setCategory(c.id)}
-                    className={`flex-row items-center gap-1.5 rounded-2xl border px-3 py-2.5 ${
-                      on
-                        ? 'border-accent bg-accent'
-                        : isDark
-                          ? 'border-dink-muted/30 bg-dsurface-muted'
-                          : 'border-ink-faint/20 bg-surface-muted'
+                    className={`h-11 items-center justify-center rounded-xl px-1 ${
+                      on ? 'bg-ng-emerald' : 'border border-ng-line bg-ng-bg'
                     }`}
+                    style={{ width: '23.3%' }}
                   >
-                    <Ionicons name={c.icon} size={18} color={on ? '#fff' : isDark ? '#A39E97' : '#6B6560'} />
                     <Text
-                      className={`text-sm font-semibold ${on ? 'text-white' : main}`}
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      className={`font-inter-semibold text-xs ${on ? 'text-ng-bg' : 'text-ng-ink'}`}
                     >
-                      {c.label}
+                      {SHORT_LABEL[c.id] ?? c.label}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-
-            <Text className={`mb-1 mt-4 text-xs font-semibold uppercase ${muted}`}>Title (optional)</Text>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder="e.g. Carrefour, Uber"
-              placeholderTextColor="#A39E97"
-              className={`rounded-2xl border border-ink-faint/25 px-4 py-3 text-base ${main} ${
-                isDark ? 'border-dink-muted/35 bg-dsurface' : 'bg-white'
-              }`}
-            />
-
-            <Text className={`mb-1 mt-3 text-xs font-semibold uppercase ${muted}`}>Note (optional)</Text>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Anything else?"
-              placeholderTextColor="#A39E97"
-              multiline
-              className={`min-h-[72px] rounded-2xl border border-ink-faint/25 px-4 py-3 text-base ${main} ${
-                isDark ? 'border-dink-muted/35 bg-dsurface' : 'bg-white'
-              }`}
-            />
-
-            <View className="mt-6 flex-row gap-3">
-              <Pressable
-                onPress={onClose}
-                className="flex-1 items-center rounded-2xl border border-ink-faint/25 py-4 dark:border-dink-muted/40"
-              >
-                <Text className={`font-semibold ${muted}`}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void submit()}
-                disabled={saving}
-                className="flex-1 items-center rounded-2xl bg-accent py-4 active:opacity-90"
-              >
-                <Text className="font-semibold text-white">{saving ? 'Saving…' : 'Save'}</Text>
-              </Pressable>
-            </View>
           </View>
+
+          <TextInput
+            accessibilityLabel="Title, optional"
+            value={title}
+            onChangeText={setTitle}
+            placeholder="What was it? (optional)"
+            placeholderTextColor={ng.faint}
+            className="h-11 rounded-xl border border-ng-line bg-ng-bg px-3.5 font-inter text-sm text-ng-ink"
+          />
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !amountOk || saving }}
+            onPress={() => void submit()}
+            disabled={!amountOk || saving}
+            className={`h-14 items-center justify-center rounded-2xl ${amountOk ? 'bg-ng-emerald' : 'bg-ng-line'}`}
+          >
+            <Text className={`font-inter-semibold text-base ${amountOk ? 'text-ng-bg' : 'text-ng-muted'}`}>
+              {saving ? 'Saving…' : 'Log it'}
+            </Text>
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </Modal>

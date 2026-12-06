@@ -8,7 +8,7 @@ import {
   Switch,
   Text,
   TextInput,
-  View,
+  View, KeyboardAvoidingView
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
@@ -25,10 +25,12 @@ import {
   updateSubscription,
 } from '../../db/repos';
 import type { SubscriptionRow } from '../../db/types';
+import { ng } from '../../theme/nightGarden';
+import { formatMoney as formatDisplay } from '../../utils/money';
+import { useMoneyDisplay } from '../../hooks/useMoneyDisplay';
 import {
   daysUntilRenewal,
   getSubscriptionUrgency,
-  type SubscriptionUrgency,
 } from '../../utils/subscriptionUrgency';
 
 function formatMoney(amount: number, currency: string): string {
@@ -51,54 +53,9 @@ function renewalCaption(renewsOn: string): string {
   return `Renews in ${d} days`;
 }
 
-function urgencyAccent(u: SubscriptionUrgency, isDark: boolean): { strip: string; chipBg: string; chipText: string } {
-  switch (u) {
-    case 'neutral':
-      return {
-        strip: isDark ? '#4A4845' : '#D4D1CC',
-        chipBg: isDark ? 'bg-white/10' : 'bg-ink-faint/15',
-        chipText: isDark ? 'text-dink-muted' : 'text-ink-muted',
-      };
-    case 'ok':
-      return {
-        strip: isDark ? '#52B788' : '#2D6A4F',
-        chipBg: 'bg-accent/12 dark:bg-accent/18',
-        chipText: 'text-accent-dark dark:text-accent-soft',
-      };
-    case 'soon':
-      return {
-        strip: '#D97706',
-        chipBg: 'bg-amber-500/15',
-        chipText: 'text-amber-800 dark:text-amber-300',
-      };
-    case 'urgent':
-      return {
-        strip: '#EA580C',
-        chipBg: 'bg-orange-500/18',
-        chipText: 'text-orange-800 dark:text-orange-300',
-      };
-    case 'critical':
-      return {
-        strip: '#C1121F',
-        chipBg: 'bg-red-500/15',
-        chipText: 'text-red-700 dark:text-red-400',
-      };
-    case 'expired':
-      return {
-        strip: '#7F1D1D',
-        chipBg: 'bg-red-900/25',
-        chipText: 'text-red-800 dark:text-red-300',
-      };
-    default:
-      return {
-        strip: isDark ? '#4A4845' : '#D4D1CC',
-        chipBg: 'bg-ink-faint/15',
-        chipText: 'text-ink-muted',
-      };
-  }
-}
 
 export function SubscriptionsScreen() {
+  const { inrPerAed } = useMoneyDisplay();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { isDark } = useTheme();
@@ -193,111 +150,143 @@ export function SubscriptionsScreen() {
 
   const canBack = navigation.canGoBack();
 
+  // Assumes monthly billing (rows have no period); non-AED amounts are summed as-is.
+  // In AED: INR subscriptions convert at the rate set on the Money screen.
+  const monthlyTotal = rows.reduce((t, r) => t + (r.currency === 'INR' ? r.amount / inrPerAed : r.amount), 0);
+  const nextAlert = rows
+    .filter((r) => r.suppress_reminder !== 1 && daysUntilRenewal(r.renews_on) >= 0 && daysUntilRenewal(r.renews_on) <= 7)
+    .sort((a, b) => daysUntilRenewal(a.renews_on) - daysUntilRenewal(b.renews_on))[0];
+
+  const keepLongTerm = async (r: SubscriptionRow) => {
+    if (!db) return;
+    await updateSubscription(db, r.id, { suppress_reminder: 1 });
+    bump();
+  };
+
   return (
-    <View className="flex-1 bg-surface dark:bg-dsurface" style={{ paddingTop: insets.top + 8 }}>
-      <View className="flex-row items-center justify-between px-5 pb-3">
+    <View className="flex-1 bg-ng-bg" style={{ paddingTop: insets.top + 8 }}>
+      <View className="flex-row items-center gap-3 px-5 pb-3 pt-4">
         {canBack ? (
-          <Pressable onPress={() => navigation.goBack()} className="p-2" hitSlop={8}>
-            <Ionicons name="chevron-back" size={28} color={isDark ? '#F3F2EE' : '#1C1B19'} />
+          <Pressable
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Money"
+            className="h-11 w-11 items-center justify-center rounded-[14px] bg-ng-card"
+          >
+            <Ionicons name="chevron-back" size={20} color={ng.ink} />
           </Pressable>
-        ) : (
-          <View className="w-10" />
-        )}
-        <View className="min-w-0 flex-1 px-2">
-          <Text className="text-2xl font-semibold text-ink dark:text-dink">My subscriptions</Text>
-          <Text className={`text-sm ${muted}`}>
-            Track renewals, amounts, and what you plan to keep long-term.
-          </Text>
-        </View>
-        <View className="w-10" />
+        ) : null}
+        <Text accessibilityRole="header" className="font-display text-2xl text-ng-ink">
+          Subscriptions
+        </Text>
       </View>
 
       <FlatList
         data={rows}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, gap: 14 }}
+        ListHeaderComponent={
+          rows.length ? (
+            <View className="gap-3.5">
+              <View
+                className="flex-row items-end justify-between rounded-3xl border border-ng-line p-[18px]"
+                style={{ backgroundColor: '#1B2A22' }}
+              >
+                <View className="gap-1">
+                  <Text className="font-inter-semibold text-xs uppercase tracking-[1px] text-ng-emerald">Every month</Text>
+                  <Text className="font-display-bold text-[36px] text-ng-ink">{formatDisplay(monthlyTotal)}</Text>
+                </View>
+                <Text className="text-right font-inter text-[13px] leading-5 text-ng-muted">
+                  {formatDisplay(monthlyTotal * 12)} a year{'\n'}
+                  {rows.length} active
+                </Text>
+              </View>
+              {nextAlert ? (
+                <View accessibilityRole="alert" className="gap-2 rounded-[18px] border border-ng-amber-line p-3.5" style={{ backgroundColor: '#2A2412' }}>
+                  <Text className="font-inter-semibold text-sm text-ng-amber-soft">
+                    {nextAlert.title} {renewalCaption(nextAlert.renews_on).toLowerCase()} · {formatMoney(nextAlert.amount, nextAlert.currency)}
+                  </Text>
+                  <Text className="font-inter text-[13px]" style={{ color: ng.amberMuted }}>
+                    Still worth it? Keep it, or open it to change the date or mark it long-term.
+                  </Text>
+                  <View className="flex-row gap-2">
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void keepLongTerm(nextAlert)}
+                      className="h-9 justify-center rounded-[10px] bg-ng-amber px-3"
+                    >
+                      <Text className="font-inter-semibold text-[13px] text-ng-amber-ink">Keep</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => openEdit(nextAlert)}
+                      className="h-9 justify-center rounded-[10px] border border-ng-amber-line px-3"
+                    >
+                      <Text className="font-inter-semibold text-[13px] text-ng-amber-soft">Review</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
-          <Text className={`mt-8 text-center ${muted}`}>
+          <Text className="mt-8 text-center font-inter text-ng-muted">
             No subscriptions yet. Add Netflix, YouTube Premium, and anything else you pay for on a schedule.
           </Text>
         }
-        renderItem={({ item: r }) => {
+        renderItem={({ item: r, index }) => {
           const urgency = getSubscriptionUrgency(r.renews_on, r.suppress_reminder === 1);
-          const accent = urgencyAccent(urgency, isDark);
+          const soon = urgency === 'critical' || urgency === 'urgent' || urgency === 'expired';
+          const first = index === 0;
+          const last = index === rows.length - 1;
           return (
             <Pressable
               onPress={() => openEdit(r)}
-              className="overflow-hidden rounded-2xl border border-ink-faint/12 bg-white active:opacity-95 dark:border-dink-muted/20 dark:bg-dsurface-card"
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 border-x border-ng-line bg-ng-card px-4 py-3 active:opacity-90"
+              style={{
+                marginTop: first ? 0 : -14,
+                borderTopWidth: first ? 1 : 0,
+                borderBottomWidth: 1,
+                borderBottomColor: last ? ng.line : ng.navLine,
+                borderTopLeftRadius: first ? 22 : 0,
+                borderTopRightRadius: first ? 22 : 0,
+                borderBottomLeftRadius: last ? 22 : 0,
+                borderBottomRightRadius: last ? 22 : 0,
+              }}
             >
-              <View className="flex-row">
-                <View style={{ width: 4, backgroundColor: accent.strip }} />
-                <View className="min-w-0 flex-1 px-4 py-3.5">
-                  <View className="flex-row items-start justify-between gap-2">
-                    <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                      <View className="rounded-xl bg-accent/10 p-2 dark:bg-accent/16">
-                        <Ionicons name="repeat-outline" size={20} color={isDark ? '#52B788' : '#1B4332'} />
-                      </View>
-                      <View className="min-w-0 flex-1">
-                        <Text className={`text-base font-semibold ${main}`} numberOfLines={2}>
-                          {r.title}
-                        </Text>
-                        <Text className={`mt-0.5 text-lg font-bold tabular-nums ${main}`}>
-                          {formatMoney(r.amount, r.currency)}
-                          <Text className={`text-xs font-normal ${muted}`}> / period</Text>
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={isDark ? '#6B6560' : '#A39E97'} />
-                  </View>
-                  <View className="mt-2 flex-row flex-wrap items-center gap-2">
-                    <View className={`self-start rounded-full px-2.5 py-1 ${accent.chipBg}`}>
-                      <Text className={`text-[11px] font-semibold ${accent.chipText}`}>
-                        {format(parse(r.renews_on, 'yyyy-MM-dd', new Date()), 'MMM d, yyyy')}
-                      </Text>
-                    </View>
-                    <Text className={`text-xs font-medium ${muted}`}>{renewalCaption(r.renews_on)}</Text>
-                    {r.suppress_reminder === 1 ? (
-                      <View className="rounded-full border border-ink-faint/20 px-2 py-0.5 dark:border-dink-muted/30">
-                        <Text className={`text-[10px] font-semibold uppercase tracking-wide ${muted}`}>
-                          Long-term
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  {r.notes ? (
-                    <Text className={`mt-2 text-sm ${muted}`} numberOfLines={2}>
-                      {r.notes}
-                    </Text>
-                  ) : null}
-                </View>
+              <View className="h-9 w-9 items-center justify-center rounded-[10px] bg-ng-raised">
+                <Text className="font-display-bold text-[13px] text-ng-emerald">{r.title[0]?.toUpperCase()}</Text>
               </View>
+              <View className="min-w-0 flex-1">
+                <Text numberOfLines={1} className="font-inter text-[15px] text-ng-ink">
+                  {r.title}
+                </Text>
+                <Text className={`font-inter text-xs ${soon ? 'text-ng-amber' : 'text-ng-muted'}`}>
+                  {r.suppress_reminder === 1 ? 'Long-term · ' : ''}
+                  {urgency === 'expired' ? renewalCaption(r.renews_on) : `Renews ${format(parse(r.renews_on, 'yyyy-MM-dd', new Date()), 'd MMM')}`}
+                </Text>
+              </View>
+              <Text className="font-inter-semibold text-sm text-ng-ink">{formatMoney(r.amount, r.currency)}</Text>
             </Pressable>
           );
         }}
       />
 
-      <View
-        className="border-t border-ink-faint/15 bg-surface pt-3 dark:border-dink-muted/20 dark:bg-dsurface"
-        style={{
-          paddingBottom: Math.max(insets.bottom, 16),
-          paddingHorizontal: 20,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.06,
-          shadowRadius: 8,
-          elevation: 8,
-        }}
-      >
+      <View className="border-t border-ng-nav-line bg-ng-bg px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
         <Pressable
           onPress={openNew}
-          className="flex-row items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 active:opacity-90"
+          accessibilityRole="button"
+          className="h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-ng-emerald active:opacity-90"
         >
-          <Ionicons name="add-circle-outline" size={22} color="#fff" />
-          <Text className="text-base font-semibold text-white">Add subscription</Text>
+          <Ionicons name="add" size={20} color={ng.bg} />
+          <Text className="font-inter-semibold text-base text-ng-bg">Add subscription</Text>
         </Pressable>
       </View>
 
       <Modal visible={modalOpen} animationType="slide" transparent onRequestClose={closeFormModal}>
+        <KeyboardAvoidingView behavior="padding" className="flex-1">
         <Pressable className="flex-1 justify-end bg-black/50" onPress={closeFormModal}>
           <Pressable
             className="max-h-[92%] rounded-t-3xl bg-white dark:bg-dsurface-card"
@@ -322,7 +311,7 @@ export function SubscriptionsScreen() {
                 value={title}
                 onChangeText={setTitle}
                 placeholder="Netflix, YouTube Premium…"
-                placeholderTextColor="#A39E97"
+                placeholderTextColor="#9AA8A1"
                 className={`rounded-2xl border border-ink-faint/25 px-4 py-3 text-base ${main} dark:border-dink-muted/35 dark:bg-dsurface`}
               />
 
@@ -333,17 +322,25 @@ export function SubscriptionsScreen() {
                   onChangeText={setAmount}
                   keyboardType="decimal-pad"
                   placeholder="0.00"
-                  placeholderTextColor="#A39E97"
+                  placeholderTextColor="#9AA8A1"
                   className={`flex-1 rounded-2xl border border-ink-faint/25 px-4 py-3 text-base ${main} dark:border-dink-muted/35 dark:bg-dsurface`}
                 />
-                <TextInput
-                  value={currency}
-                  onChangeText={setCurrency}
-                  autoCapitalize="characters"
-                  placeholder="AED"
-                  placeholderTextColor="#A39E97"
-                  className="w-20 rounded-2xl border border-ink-faint/25 px-3 py-3 text-center text-base font-semibold dark:border-dink-muted/35 dark:bg-dsurface"
-                />
+                <View accessibilityRole="radiogroup" accessibilityLabel="Currency" className="flex-row rounded-2xl border border-ink-faint/25 p-1 dark:border-dink-muted/35">
+                  {(['AED', 'INR'] as const).map((c) => {
+                    const on = (currency || 'AED') === c;
+                    return (
+                      <Pressable
+                        key={c}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                        onPress={() => setCurrency(c)}
+                        className={`justify-center rounded-xl px-3.5 ${on ? 'bg-ng-emerald' : ''}`}
+                      >
+                        <Text className={`font-inter-semibold text-sm ${on ? 'text-ng-bg' : 'text-ng-muted'}`}>{c === 'INR' ? '₹ INR' : 'AED'}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
 
               <Text className={`mb-1 mt-4 text-xs font-semibold uppercase ${muted}`}>Next renewal date</Text>
@@ -354,7 +351,7 @@ export function SubscriptionsScreen() {
                 <Text className={`text-base ${main}`}>
                   {format(parse(renewsOn, 'yyyy-MM-dd', new Date()), 'EEEE, MMM d, yyyy')}
                 </Text>
-                <Ionicons name="calendar-outline" size={22} color={isDark ? '#52B788' : '#1B4332'} />
+                <Ionicons name="calendar-outline" size={22} color={isDark ? '#3DD68C' : '#3DD68C'} />
               </Pressable>
 
               {datePickerOpen && Platform.OS === 'android' ? (
@@ -377,7 +374,7 @@ export function SubscriptionsScreen() {
                     No renewal alerts or urgency colors — for subs you don’t plan to cancel.
                   </Text>
                 </View>
-                <Switch value={suppress} onValueChange={setSuppress} trackColor={{ false: '#ccc', true: '#2D6A4F' }} />
+                <Switch value={suppress} onValueChange={setSuppress} trackColor={{ false: '#3A4842', true: '#3DD68C' }} />
               </View>
 
               <Text className={`mb-1 mt-4 text-xs font-semibold uppercase ${muted}`}>Notes (optional)</Text>
@@ -385,7 +382,7 @@ export function SubscriptionsScreen() {
                 value={notes}
                 onChangeText={setNotes}
                 placeholder="Family plan, annual deal…"
-                placeholderTextColor="#A39E97"
+                placeholderTextColor="#9AA8A1"
                 multiline
                 className={`min-h-[72px] rounded-2xl border border-ink-faint/25 px-4 py-3 text-base ${main} dark:border-dink-muted/35 dark:bg-dsurface`}
               />
@@ -413,6 +410,7 @@ export function SubscriptionsScreen() {
             </ScrollView>
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
 
       {datePickerOpen && Platform.OS === 'ios' ? (

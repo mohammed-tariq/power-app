@@ -23,6 +23,22 @@ export async function upsertFardPrayer(
   );
 }
 
+export async function clearFardPrayer(db: SQLiteDatabase, day: string, prayer: FardPrayerKey): Promise<void> {
+  await db.runAsync('DELETE FROM fard_prayer_log WHERE day = ? AND prayer = ?', [day, prayer]);
+}
+
+/** Logs from `fromDay` to `toDay` inclusive (YYYY-MM-DD). */
+export async function getFardPrayersInRange(
+  db: SQLiteDatabase,
+  fromDay: string,
+  toDay: string,
+): Promise<FardPrayerLogRow[]> {
+  return db.getAllAsync<FardPrayerLogRow>(
+    'SELECT * FROM fard_prayer_log WHERE day >= ? AND day <= ? ORDER BY day ASC',
+    [fromDay, toDay],
+  );
+}
+
 export async function getFardPrayersForDay(
   db: SQLiteDatabase,
   day: string,

@@ -4,7 +4,7 @@ import {
   Pressable,
   Text,
   TextInput,
-  View,
+  View, KeyboardAvoidingView
 } from 'react-native';
 
 import { useTheme } from '../context/ThemeContext';
@@ -38,6 +38,7 @@ export function SimplePrompt({
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
+      <KeyboardAvoidingView behavior="padding" className="flex-1">
       <Pressable
         className="flex-1 items-center justify-center bg-black/50 px-6"
         onPress={onCancel}
@@ -51,9 +52,11 @@ export function SimplePrompt({
             value={value}
             onChangeText={setValue}
             placeholder={placeholder}
-            placeholderTextColor={isDark ? '#6B6560' : '#A39E97'}
+            placeholderTextColor={isDark ? '#6F7D76' : '#9AA8A1'}
             className={`mt-4 rounded-2xl border px-4 py-3 text-base ${ink} ${isDark ? 'border-dink-muted/40 bg-dsurface' : 'border-ink-faint/30 bg-surface'}`}
             autoFocus
+            returnKeyType="done"
+            onSubmitEditing={() => onSubmit(value.trim())}
           />
           <View className="mt-5 flex-row justify-end gap-3">
             <Pressable onPress={onCancel} className="rounded-full px-4 py-2 active:opacity-70">
@@ -70,6 +73,7 @@ export function SimplePrompt({
           </View>
         </Pressable>
       </Pressable>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

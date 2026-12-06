@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { ensureSyncTracking } from '../sync/syncTables';
 import { computeGoalTargetDate } from '../utils/goalHorizon';
 import type { GoalHorizon } from './types';
 
@@ -305,6 +306,254 @@ async function ensureSubscriptionsTable(db: SQLiteDatabase): Promise<void> {
   `);
 }
 
+/** v2: tasks are ticked off (strike-through) instead of only deleted, and carry a priority. */
+async function ensureTaskCompletedColumn(db: SQLiteDatabase): Promise<void> {
+  try {
+    await db.execAsync('ALTER TABLE tasks ADD COLUMN completed_at INTEGER;');
+  } catch {
+    /* exists */
+  }
+  try {
+    await db.execAsync("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'med';");
+  } catch {
+    /* exists */
+  }
+}
+
+/** v2: saved hadith (with personal note) and break-a-habit details layered on `habits`. */
+async function ensureHadithAndQuitTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS hadith_bookmarks (
+      key TEXT PRIMARY KEY NOT NULL,
+      collection TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      text_en TEXT NOT NULL,
+      text_ar TEXT,
+      grade TEXT,
+      note TEXT,
+      saved_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS quit_profiles (
+      habit_id TEXT PRIMARY KEY NOT NULL,
+      triggers_json TEXT NOT NULL DEFAULT '[]',
+      swap TEXT,
+      cost_kind TEXT NOT NULL DEFAULT 'time',
+      cost_per_day REAL NOT NULL DEFAULT 0,
+      FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS quit_events (
+      id TEXT PRIMARY KEY NOT NULL,
+      habit_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      trigger TEXT,
+      at INTEGER NOT NULL,
+      FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_quit_events_habit ON quit_events(habit_id, at);
+  `);
+}
+
+/** v2: flexible-interval routines ("every 1 to 2 weeks") and a daily mood/reflection. */
+async function ensureRoutineAndReflectionTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS routines (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'thing',
+      min_days INTEGER NOT NULL,
+      max_days INTEGER NOT NULL,
+      nudge TEXT,
+      phone TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS routine_logs (
+      id TEXT PRIMARY KEY NOT NULL,
+      routine_id TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      note TEXT,
+      FOREIGN KEY (routine_id) REFERENCES routines(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_routine_logs ON routine_logs(routine_id, at);
+    CREATE TABLE IF NOT EXISTS daily_reflections (
+      day TEXT PRIMARY KEY NOT NULL,
+      mood INTEGER NOT NULL,
+      note TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+}
+
+/** v2: purchase goals, debts & loans, library, flashcards, courses, explore inbox, dua journal, net worth assets. */
+async function ensureMoneyAndLearningTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS purchase_goals (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL,
+      price REAL NOT NULL,
+      target_date TEXT,
+      link TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'saving',
+      cool_off_until TEXT,
+      bought_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS purchase_contributions (
+      id TEXT PRIMARY KEY NOT NULL,
+      goal_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      at INTEGER NOT NULL,
+      note TEXT,
+      FOREIGN KEY (goal_id) REFERENCES purchase_goals(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS debts (
+      id TEXT PRIMARY KEY NOT NULL,
+      kind TEXT NOT NULL,
+      person TEXT NOT NULL,
+      title TEXT,
+      principal REAL NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'AED',
+      due_date TEXT,
+      interest_rate REAL,
+      monthly_payment REAL,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS debt_payments (
+      id TEXT PRIMARY KEY NOT NULL,
+      debt_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      at INTEGER NOT NULL,
+      note TEXT,
+      FOREIGN KEY (debt_id) REFERENCES debts(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS library_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      author TEXT,
+      source_url TEXT,
+      content TEXT,
+      file_uri TEXT,
+      analysis_json TEXT,
+      status TEXT NOT NULL DEFAULT 'to_read',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS flashcards (
+      id TEXT PRIMARY KEY NOT NULL,
+      item_id TEXT NOT NULL,
+      front TEXT NOT NULL,
+      back TEXT NOT NULL,
+      due_day TEXT NOT NULL,
+      interval_days INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (item_id) REFERENCES library_items(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS courses (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL,
+      source_text TEXT,
+      file_uri TEXT,
+      plan_json TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS course_modules (
+      id TEXT PRIMARY KEY NOT NULL,
+      course_id TEXT NOT NULL,
+      idx INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT,
+      status TEXT NOT NULL DEFAULT 'todo',
+      checklist_json TEXT,
+      notes TEXT,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS explore_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      text TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'inbox',
+      notes TEXT,
+      summary_json TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS assets (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'bank',
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'AED',
+      notes TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS duas (
+      id TEXT PRIMARY KEY NOT NULL,
+      text TEXT NOT NULL,
+      about TEXT,
+      note TEXT,
+      answered_at INTEGER,
+      answered_note TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+}
+
+/** AI experts: a named advisor per life area, with a profile of what it knows about the user. */
+async function ensureExpertsTable(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS experts (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      emoji TEXT NOT NULL DEFAULT '✨',
+      focus TEXT,
+      profile TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+  try {
+    await db.execAsync("ALTER TABLE experts ADD COLUMN kind TEXT NOT NULL DEFAULT 'advisor';");
+  } catch {
+    /* exists */
+  }
+}
+
+/** Optional reminder time ("HH:mm") on the task's due day, for notifications. */
+async function ensureTaskRemindTime(db: SQLiteDatabase): Promise<void> {
+  try {
+    await db.execAsync('ALTER TABLE tasks ADD COLUMN remind_time TEXT;');
+  } catch {
+    /* exists */
+  }
+}
+
+/** Courses are tracked as ongoing / upcoming / completed, with optional dates on the course and each module. */
+async function ensureCourseTracking(db: SQLiteDatabase): Promise<void> {
+  for (const sql of [
+    "ALTER TABLE courses ADD COLUMN status TEXT NOT NULL DEFAULT 'ongoing';",
+    'ALTER TABLE courses ADD COLUMN start_day TEXT;',
+    'ALTER TABLE courses ADD COLUMN end_day TEXT;',
+    'ALTER TABLE course_modules ADD COLUMN start_day TEXT;',
+    'ALTER TABLE course_modules ADD COLUMN end_day TEXT;',
+  ]) {
+    try {
+      await db.execAsync(sql);
+    } catch {
+      /* exists */
+    }
+  }
+}
+
 export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
   for (const sql of MIGRATIONS) {
@@ -322,4 +571,13 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await migrateLegacyExpenseCategoryIds(db);
   await ensureExpenseCategoryTargetsTable(db);
   await ensureSubscriptionsTable(db);
+  await ensureTaskCompletedColumn(db);
+  await ensureHadithAndQuitTables(db);
+  await ensureRoutineAndReflectionTables(db);
+  await ensureMoneyAndLearningTables(db);
+  await ensureCourseTracking(db);
+  await ensureExpertsTable(db);
+  await ensureTaskRemindTime(db);
+  // Last: triggers are built from the final columns of every synced table.
+  await ensureSyncTracking(db);
 }

@@ -1,16 +1,17 @@
 {
   "expo": {
-    "name": "power-app",
+    "name": "Ihsan",
     "slug": "power-app",
+    "scheme": "ihsan",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#020403"
+      "backgroundColor": "#0D1311"
     },
     "ios": {
       "supportsTablet": true,
@@ -19,29 +20,112 @@
     "android": {
       "package": "com.powerapp.mobile",
       "versionCode": 1,
+      "splash": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#0D1311"
+      },
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#020403"
+        "backgroundColor": "#3DD68C"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "NextPrayer",
+              "label": "Next prayer",
+              "description": "Next prayer, today's times, tap to mark prayed",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "AskAi",
+              "label": "Ask Ihsan",
+              "description": "One tap into Ask AI",
+              "minWidth": "250dp",
+              "minHeight": "56dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal"
+            },
+            {
+              "name": "DailyScore",
+              "label": "Daily score",
+              "description": "Today's score with prayers, habits and tasks",
+              "minWidth": "110dp",
+              "minHeight": "140dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "Dhikr",
+              "label": "Dhikr counter",
+              "description": "Tap to count dhikr without opening the app",
+              "minWidth": "110dp",
+              "minHeight": "140dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical"
+            }
+          ]
+        }
+      ],
+      "./plugins/withAndroidGradlePublicRepos.js",
       "expo-sqlite",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Power App to attach photos to tasks."
+          "photosPermission": "Allow Ihsan to attach photos to tasks and Ask AI.",
+          "cameraPermission": "Allow Ihsan to take a photo to send to Ask AI, e.g. a receipt."
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Power App uses your location to show accurate prayer times and the Qibla direction."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Ihsan to use the microphone so you can talk to Ask AI.",
+          "speechRecognitionPermission": "Allow Ihsan to turn your speech into text for Ask AI.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#3DD68C"
+        }
+      ]
     ],
     "extra": {
       "eas": {

@@ -1,0 +1,44 @@
+diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+index eddd142..277004a 100644
+--- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
++++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoSchedulingDelegate.kt
+@@ -64,7 +64,7 @@ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegat
+         NotificationsService.removeScheduledNotification(context, request.identifier)
+       } else {
+         store.saveNotificationRequest(request)
+-        setupAlarm(nextTriggerDate.time, NotificationsService.createNotificationTrigger(context, request.identifier))
++        setupAlarm(nextTriggerDate.time, NotificationsService.createNotificationTrigger(context, request.identifier), request.identifier)
+       }
+     }
+   }
+@@ -102,8 +102,19 @@ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegat
+     }
+   }
+ 
+-  private fun setupAlarm(triggerAtMillis: Long, operation: PendingIntent) {
+-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
++  private fun setupAlarm(triggerAtMillis: Long, operation: PendingIntent, identifier: String = "") {
++    val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
++    // Ihsan: time-critical reminders use alarm-clock alarms, which OEMs (OnePlus/Oppo) never batch or delay
++    // while the screen is off; exact alarms there can be pushed back by minutes, or an hour when optimised.
++    if (canExact && CRITICAL_PREFIXES.any { identifier.startsWith(it) }) {
++      val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
++      val show = launch?.let {
++        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
++      }
++      alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, show), operation)
++      return
++    }
++    if (canExact) {
+       AlarmManagerCompat.setExactAndAllowWhileIdle(
+         alarmManager,
+         AlarmManager.RTC_WAKEUP,
+@@ -119,4 +130,8 @@ class ExpoSchedulingDelegate(protected val context: Context) : SchedulingDelegat
+       )
+     }
+   }
++
++  companion object {
++    private val CRITICAL_PREFIXES = listOf("salah-", "late-", "wake-", "task-", "snooze-")
++  }
+ }

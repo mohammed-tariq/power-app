@@ -1,6 +1,9 @@
 /** Shared domain types — mirror SQLite string enums for clarity at the TS layer. */
 
-export type TaskRecurrence = 'daily' | 'weekly' | 'weekend' | 'monthly' | 'none';
+export type TaskPriority = 'low' | 'med' | 'high';
+
+/** How a task repeats; see utils/taskRepeat for the encoded forms like 'weekly:1,4' or 'monthly:3'. */
+export type TaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekend' | 'weekly' | 'monthly' | 'yearly' | `${'weekly' | 'monthly' | 'yearly'}:${string}`;
 
 /** Stored on task; null = no due date. */
 export type TaskExpiryPreset =
@@ -56,6 +59,11 @@ export type TaskRow = {
   expiry_kind: TaskExpiryKind;
   /** End of relevant calendar day (ms). */
   due_at: number | null;
+  /** When last ticked off (ms); for recurring tasks only today's tick counts. */
+  completed_at: number | null;
+  priority: TaskPriority;
+  /** Notification time "HH:mm" on the due day (or the next such time when there's no due day). */
+  remind_time?: string | null;
   created_at: number;
   updated_at: number;
 };

@@ -6,8 +6,11 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { AppState } from 'react-native';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { getDatabase } from '../db/connection';
 import { runMigrations } from '../db/migrate';
+import { refreshWidgets } from '../widgets';
 
 type ConnectionCtx = {
   db: SQLiteDatabase | null;
@@ -60,7 +63,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     void (async () => {
       try {
-        const database = await openDatabaseAsync('power.db');
+        const database = await getDatabase();
         await runMigrations(database);
         if (!cancelled) {
           setDb(database);
@@ -74,6 +77,21 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // Home-screen widgets mirror app data: redraw them shortly after changes settle.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => refreshWidgets(), 1200);
+    return () => clearTimeout(t);
+  }, [ready, revision]);
+
+  // Back in the app: reload screens, which also picks up prayers or dhikr counted from a widget.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') bump();
+    });
+    return () => sub.remove();
+  }, [bump]);
 
   const connectionValue = useMemo(
     () => ({ db, ready, error }),
