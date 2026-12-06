@@ -1,14 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { addDays, endOfDay, parseISO } from 'date-fns';
+import { addDays, endOfDay, format, parseISO } from 'date-fns';
 
 import { upsertFardPrayer } from '../db/prayerRepos';
 import { getTasks, setTaskCompleted, updateTask } from '../db/repos';
 import type { FardPrayerKey } from '../db/types';
-import { loadPrayerRange, prayerWindowEnd } from '../services/prayerTimes';
+import { FARD_ORDER, loadPrayerRange, prayerWindowEnd } from '../services/prayerTimes';
 import { refreshWidgets } from '../widgets';
-import { planNotifications } from './planner';
+import { clearSalahReminders, planNotifications } from './planner';
 import { ACTIONS } from './setup';
 
 type Data = { kind?: string; day?: string; key?: FardPrayerKey; id?: string; url?: string; channel?: string };
@@ -31,17 +31,35 @@ export async function handleNotificationAction(db: SQLiteDatabase, res: Notifica
   await Notifications.dismissNotificationAsync(req.identifier).catch(() => undefined);
 
   if (action === ACTIONS.snooze) {
-    const min = SNOOZE_MIN[data.kind ?? ''] ?? 30;
+    // Snoozing a snooze keeps one id per reminder, so Prayed / logging can cancel it.
+    const id = `snooze-${req.identifier.replace(/^(snooze-)+/, '')}`;
+    let at = Date.now() + (SNOOZE_MIN[data.kind ?? ''] ?? 30) * 60_000;
+    let title = req.content.title ?? 'Reminder';
+    let body = req.content.body ?? '';
+    if (data.kind === 'salah' && data.day && data.key) {
+      // A salah snooze never fires after the time ends, and says how long is left when it fires.
+      const days = await loadPrayerRange(db, 2).catch(() => []);
+      const pd = days.find((d) => d.day === data.day);
+      if (pd) {
+        const end = prayerWindowEnd(data.key, pd, days[1] ?? pd);
+        if (end - Date.now() < 3 * 60_000) return;
+        at = Math.min(at, end - 2 * 60_000);
+        const left = Math.round((end - at) / 60_000);
+        const name = FARD_ORDER.find((f) => f.key === data.key)?.name ?? 'Salah';
+        title = `${name} ends at ${format(end, 'h:mm a')}`;
+        body = `${left} minute${left === 1 ? '' : 's'} left and it isn't logged yet.`;
+      }
+    }
     await Notifications.scheduleNotificationAsync({
-      identifier: `snooze-${req.identifier}`,
+      identifier: id,
       content: {
-        title: req.content.title ?? 'Reminder',
-        body: req.content.body ?? '',
+        title,
+        body,
         categoryIdentifier: req.content.categoryIdentifier ?? undefined,
         data: req.content.data,
         priority: Notifications.AndroidNotificationPriority.HIGH,
       },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: Date.now() + min * 60_000, channelId: data.channel },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: data.channel },
     });
     return;
   }
@@ -52,13 +70,11 @@ export async function handleNotificationAction(db: SQLiteDatabase, res: Notifica
     const pd = days.find((d) => d.day === data.day);
     if (pd) status = Date.now() <= prayerWindowEnd(data.key, pd, days[1] ?? pd) ? 'on_time' : 'late';
     await upsertFardPrayer(db, data.day, data.key, status);
-    await Notifications.cancelScheduledNotificationAsync(`late-${data.day}-${data.key}`).catch(() => undefined);
-    await Notifications.dismissNotificationAsync(`salah-${data.day}-${data.key}`).catch(() => undefined);
-    await Notifications.cancelScheduledNotificationAsync(`snooze-salah-${data.day}-${data.key}`).catch(() => undefined);
+    await clearSalahReminders(data.day, data.key);
   }
 
   if (action === ACTIONS.awake) {
-    await Notifications.cancelScheduledNotificationAsync(`snooze-${req.identifier}`).catch(() => undefined);
+    await Notifications.cancelScheduledNotificationAsync(`snooze-${req.identifier.replace(/^(snooze-)+/, '')}`).catch(() => undefined);
   }
 
   if (action === ACTIONS.done && data.kind === 'task' && data.id) {

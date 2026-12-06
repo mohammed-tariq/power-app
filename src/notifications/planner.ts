@@ -66,6 +66,16 @@ function outOfQuiet(at: number, p: NotifPrefs): number {
   return atTime(base, p.quietEnd);
 }
 
+/** Once a prayer is logged: its late nudge, snoozes and anything still in the shade go away. */
+export async function clearSalahReminders(day: string, key: FardPrayerKey): Promise<void> {
+  for (const base of [`salah-${day}-${key}`, `late-${day}-${key}`]) {
+    await Notifications.cancelScheduledNotificationAsync(base).catch(() => undefined);
+    await Notifications.cancelScheduledNotificationAsync(`snooze-${base}`).catch(() => undefined);
+    await Notifications.dismissNotificationAsync(base).catch(() => undefined);
+    await Notifications.dismissNotificationAsync(`snooze-${base}`).catch(() => undefined);
+  }
+}
+
 const isOpen = (t: TaskRow) => t.recurrence !== 'none' || t.completed_at == null;
 
 export async function planNotifications(db: SQLiteDatabase): Promise<number> {
@@ -85,6 +95,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
     getReminders(),
   ]);
   const byDay = new Map(prayerDays.map((d) => [d.day, d]));
+  // Logged in the app or from a widget: drop that prayer's snoozes and anything still in the shade.
+  for (const k of Object.keys(loggedToday) as FardPrayerKey[]) await clearSalahReminders(dayKey(today), k);
   const open = tasks.filter(isOpen);
 
   // Salah, the late nudge and the Fajr wake-up.
