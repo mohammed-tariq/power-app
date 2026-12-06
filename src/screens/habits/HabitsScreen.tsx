@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
+  KeyboardAvoidingView,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +27,7 @@ import {
   recordHabitRelapse,
 } from '../../db/repos';
 import type { HabitMode, HabitRelapseRow, HabitRow } from '../../db/types';
+import { showAlert } from '../../components/Dialog';
 
 type Row = HabitRow & { relapses: HabitRelapseRow[] };
 
@@ -129,7 +132,9 @@ export function HabitsScreen() {
   const { db, ready, revision, bump } = useDatabase();
   const [rows, setRows] = useState<Row[]>([]);
   const [modal, setModal] = useState(false);
+  const navigation = useNavigation();
   const [title, setTitle] = useState('');
+  const [why, setWhy] = useState('');
   const [mode, setMode] = useState<HabitMode>('streak');
 
   const refresh = useCallback(async () => {
@@ -149,18 +154,19 @@ export function HabitsScreen() {
 
   const addHabit = async () => {
     if (!db || !title.trim()) {
-      Alert.alert('Name your habit');
+      showAlert('Name your habit');
       return;
     }
-    await insertHabit(db, { title: title.trim(), mode, description: null });
+    await insertHabit(db, { title: title.trim(), mode, description: why.trim() || null });
     setTitle('');
+    setWhy('');
     setModal(false);
     bump();
   };
 
   const onRelapse = (item: Row) => {
     if (!db) return;
-    Alert.alert(
+    showAlert(
       'Reset counter?',
       'Your streak goes back to day 1. Relapse history stays — calendar & total relapses update.',
       [
@@ -184,13 +190,23 @@ export function HabitsScreen() {
   return (
     <View className="flex-1 bg-surface dark:bg-dsurface" style={{ paddingTop: insets.top + 8 }}>
       <View className="px-5 pb-4">
+        {navigation.canGoBack() ? (
+          <Pressable
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            className="mb-3 h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card"
+          >
+            <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
+          </Pressable>
+        ) : null}
         <Text className="text-3xl font-bold text-ink dark:text-dink">Streaks</Text>
         <Text className="mt-1 text-[15px] leading-5 text-ink-muted dark:text-dink-muted">
           Private counter on your phone. Reboot milestones (1 → 365), urges & resets — one day at a time.
         </Text>
       </View>
 
-      <FlatList
+      <FlatList keyboardShouldPersistTaps="handled"
         data={rows}
         keyExtractor={(h) => h.id}
         contentContainerStyle={{
@@ -201,7 +217,7 @@ export function HabitsScreen() {
         ListEmptyComponent={
           <View className="mt-8 items-center px-4">
             <View className="mb-4 rounded-full p-5" style={{ backgroundColor: '#2d6a4f28' }}>
-              <Ionicons name="flame" size={40} color="#2D6A4F" />
+              <Ionicons name="flame" size={40} color="#3DD68C" />
             </View>
             <Text className="text-center text-base font-semibold text-ink dark:text-dink">
               Start your first streak
@@ -244,7 +260,7 @@ export function HabitsScreen() {
                     </Text>
                   </View>
                   <View className="rounded-2xl bg-white/20 p-2.5">
-                    <Ionicons name="flame" size={28} color="#fff" />
+                    <Ionicons name="flame" size={28} color="#0D1311" />
                   </View>
                 </View>
               </LinearGradient>
@@ -331,7 +347,7 @@ export function HabitsScreen() {
                 <Pressable
                   onPress={() => {
                     if (!db) return;
-                    Alert.alert('Delete this tracker?', undefined, [
+                    showAlert('Delete this tracker?', undefined, [
                       { text: 'Cancel', style: 'cancel' },
                       {
                         text: 'Delete',
@@ -363,13 +379,16 @@ export function HabitsScreen() {
           elevation: 10,
         }}
       >
-        <Ionicons name="add" size={32} color="#fff" />
+        <Ionicons name="add" size={32} color="#0D1311" />
       </Pressable>
 
       {modal ? (
+        // Plain overlay (not a Modal): with edge-to-edge Android the keyboard won't resize the
+        // window, so pad it ourselves or the sheet hides behind the keyboard.
+        <KeyboardAvoidingView behavior="padding" style={StyleSheet.absoluteFill}>
         <Pressable
           onPress={() => setModal(false)}
-          className="absolute inset-0 justify-end bg-black/50"
+          className="flex-1 justify-end bg-black/50"
         >
           <Pressable
             onPress={(e) => e.stopPropagation()}
@@ -383,9 +402,17 @@ export function HabitsScreen() {
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="e.g. Clean from …"
-              placeholderTextColor="#A39E97"
+              placeholder="e.g. Read 20 minutes"
+              placeholderTextColor="#9AA8A1"
               className="mt-4 rounded-2xl border border-ink-faint/25 bg-surface px-4 py-3.5 text-base text-ink dark:border-dink-muted/40 dark:bg-dsurface dark:text-dink"
+            />
+            <TextInput
+              value={why}
+              onChangeText={setWhy}
+              accessibilityLabel="Your why, optional"
+              placeholder="Your why (optional), e.g. 12 books this year"
+              placeholderTextColor="#9AA8A1"
+              className="mt-3 rounded-2xl border border-ink-faint/25 bg-surface px-4 py-3.5 text-base text-ink dark:border-dink-muted/40 dark:bg-dsurface dark:text-dink"
             />
             <Text className="mb-2 mt-5 text-xs font-bold uppercase tracking-wide text-ink-muted dark:text-dink-muted">
               Mode
@@ -430,6 +457,7 @@ export function HabitsScreen() {
             </View>
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       ) : null}
     </View>
   );

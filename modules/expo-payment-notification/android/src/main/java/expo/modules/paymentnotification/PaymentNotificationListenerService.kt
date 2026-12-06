@@ -3,49 +3,43 @@ package expo.modules.paymentnotification
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.facebook.react.ReactApplication
-import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReactContext
 
 /**
- * Forwards likely payment / wallet notifications to JS via [ReactContext.emitDeviceEvent].
- * User must enable this app in system Notification access settings.
+ * Watches bank, wallet and SMS notifications. When one reads like a purchase ("AED 72.98 ... at CARREFOUR"),
+ * Ihsan posts its own "Log it?" notification that opens the quick-add sheet. Works with the app closed.
+ * The user must allow Ihsan in Android's Notification access settings. Nothing leaves the phone.
  */
 class PaymentNotificationListenerService : NotificationListenerService() {
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     val pkg = sbn.packageName ?: return
-    if (!isLikelyPaymentRelated(pkg)) return
+    if (pkg == packageName || !isCandidate(pkg)) return
+    if (!PaymentAlerts.isEnabled(this)) return
 
     val extras = sbn.notification.extras
     val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
     val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
     val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: ""
     val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n") ?: ""
-    val combined = listOf(title, text, big, lines).filter { it.isNotBlank() }.joinToString(" ").trim()
-    if (combined.isEmpty()) return
+    val body = listOf(if (big.length > text.length) big else text, lines).filter { it.isNotBlank() }.joinToString(" ").trim()
+    if (body.isEmpty() && title.isEmpty()) return
 
-    val reactContext = getReactContext() ?: return
-    val map = Arguments.createMap()
-    map.putString("packageName", pkg)
-    map.putString("title", title)
-    map.putString("text", text)
-    map.putString("combinedText", combined)
-    reactContext.emitDeviceEvent("paymentNotification", map)
+    val isWallet = pkg.contains("wallet") || pkg.contains("nfc") || pkg.contains("gpay")
+    val payment = PaymentParser.parse("$title $body", if (isWallet) title else null) ?: return
+    if (PaymentAlerts.isDuplicate(payment)) return
+    PaymentAlerts.post(this, payment)
   }
 
-  private fun getReactContext(): ReactContext? {
-    val app = application as? ReactApplication ?: return null
-    app.reactHost?.currentReactContext?.let { return it }
-    @Suppress("DEPRECATION")
-    return app.reactNativeHost.reactInstanceManager.currentReactContext
-  }
-
-  private fun isLikelyPaymentRelated(pkg: String): Boolean {
+  private fun isCandidate(pkg: String): Boolean {
     val p = pkg.lowercase()
-    return p.contains("wallet") ||
-      p.contains("google.android.apps.nfc") ||
-      p.contains("google.android.apps.wallet") ||
-      p.contains("gpay")
+    return CANDIDATES.any { p.contains(it) }
+  }
+
+  companion object {
+    /** Wallets, SMS apps (bank SMS alerts) and the user's bank apps. */
+    private val CANDIDATES = listOf(
+      "wallet", "gpay", "google.android.apps.nfc", "messaging", "mms", "sms",
+      "emiratesnbd", "enbd", "emiratesislamic", "adcb", "mashreq", "hdfc", "icici", "bank",
+    )
   }
 }

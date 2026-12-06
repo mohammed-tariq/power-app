@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
+import { addDays, endOfDay, startOfDay } from 'date-fns';
 import { computeGoalTargetDate } from '../utils/goalHorizon';
+import { formatRepeat, occurrenceAfter, occurrenceBefore, occurrenceFrom, parseRepeat, taskRepeat } from '../utils/taskRepeat';
 import type {
   ExpenseCategoryTargetRow,
   ExpenseRow,
@@ -17,6 +19,7 @@ import type {
   NoteNodeRow,
   NoteNodeType,
   TaskExpiryKind,
+  TaskPriority,
   TaskRecurrence,
   TaskRow,
   TrackerKind,
@@ -29,14 +32,52 @@ function now() {
   return Date.now();
 }
 
+/**
+ * Pins a repeating task's rule to concrete days and moves its due date to the first occurrence on or after
+ * its start day (never before today). One-off tasks pass through unchanged.
+ */
+function scheduleRepeat(recurrence: string, dueAt: number | null): { recurrence: string; due_at: number | null } {
+  const rule = parseRepeat(recurrence, new Date(dueAt ?? now()));
+  if (rule.kind === 'none') return { recurrence: 'none', due_at: dueAt };
+  const first = occurrenceFrom(rule, new Date(Math.max(dueAt ?? 0, startOfDay(new Date()).getTime())));
+  return { recurrence: formatRepeat(rule), due_at: first ? endOfDay(first).getTime() : dueAt };
+}
+
+/**
+ * Keeps repeating tasks on their current occurrence: gives undated ones their first date, and replaces a missed
+ * occurrence once a newer one has arrived (a missed weekly task stays overdue until its next week day).
+ */
+async function rollRepeatingTasks(db: SQLiteDatabase, rows: TaskRow[]): Promise<void> {
+  const today = startOfDay(new Date());
+  for (const r of rows) {
+    if (r.recurrence === 'none' || (r.completed_at != null && r.completed_at >= today.getTime())) continue;
+    const rule = taskRepeat(r);
+    if (rule.kind === 'none') continue;
+    let due = r.due_at ?? null;
+    if (due == null) due = endOfDay(occurrenceFrom(rule, today) ?? today).getTime();
+    else if (due < today.getTime()) {
+      const latest = occurrenceBefore(rule, addDays(today, 1));
+      if (latest && latest.getTime() > startOfDay(due).getTime()) due = endOfDay(latest).getTime();
+    }
+    const recurrence = formatRepeat(rule);
+    if (due === r.due_at && recurrence === r.recurrence) continue;
+    const t = now();
+    await db.runAsync("UPDATE tasks SET recurrence = ?, due_at = ?, expiry_kind = 'custom', updated_at = ? WHERE id = ?", [recurrence, due, t, r.id]);
+    Object.assign(r, { recurrence, due_at: due, expiry_kind: 'custom', updated_at: t });
+  }
+}
+
 export async function getTasks(db: SQLiteDatabase): Promise<TaskRow[]> {
   const rows = await db.getAllAsync<TaskRow>(
     'SELECT * FROM tasks ORDER BY sort_order ASC, created_at ASC',
   );
+  await rollRepeatingTasks(db, rows);
   return rows.map((r) => ({
     ...r,
     expiry_kind: r.expiry_kind ?? null,
     due_at: r.due_at ?? null,
+    completed_at: r.completed_at ?? null,
+    priority: r.priority ?? 'med',
   }));
 }
 
@@ -47,6 +88,8 @@ export async function getTask(db: SQLiteDatabase, id: string): Promise<TaskRow |
     ...r,
     expiry_kind: r.expiry_kind ?? null,
     due_at: r.due_at ?? null,
+    completed_at: r.completed_at ?? null,
+    priority: r.priority ?? 'med',
   };
 }
 
@@ -60,6 +103,8 @@ export async function insertTask(
     sketch_json?: string | null;
     expiry_kind?: TaskExpiryKind;
     due_at?: number | null;
+    priority?: TaskPriority;
+    remind_time?: string | null;
   },
 ): Promise<TaskRow> {
   const id = Crypto.randomUUID();
@@ -68,21 +113,23 @@ export async function insertTask(
     'SELECT COALESCE(MAX(sort_order), -1) + 1 as m FROM tasks',
   );
   const sort_order = sort?.m ?? 0;
-  const expiry_kind = input.expiry_kind ?? null;
-  const due_at = input.due_at ?? null;
+  const { recurrence, due_at } = scheduleRepeat(input.recurrence, input.due_at ?? null);
+  const expiry_kind = recurrence !== 'none' ? 'custom' : (input.expiry_kind ?? null);
   await db.runAsync(
-    `INSERT INTO tasks (id, title, description, recurrence, sort_order, image_uri, sketch_json, expiry_kind, due_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (id, title, description, recurrence, sort_order, image_uri, sketch_json, expiry_kind, due_at, priority, remind_time, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.title,
       input.description ?? null,
-      input.recurrence,
+      recurrence,
       sort_order,
       input.image_uri ?? null,
       input.sketch_json ?? null,
       expiry_kind,
       due_at,
+      input.priority ?? 'med',
+      input.remind_time ?? null,
       t,
       t,
     ],
@@ -106,6 +153,8 @@ export async function updateTask(
       | 'sort_order'
       | 'expiry_kind'
       | 'due_at'
+      | 'priority'
+      | 'remind_time'
     >
   >,
 ): Promise<void> {
@@ -117,8 +166,12 @@ export async function updateTask(
     ...patch,
     updated_at: t,
   };
+  if ('recurrence' in patch || 'due_at' in patch) {
+    Object.assign(next, scheduleRepeat(next.recurrence, next.due_at));
+    if (next.recurrence !== 'none') next.expiry_kind = 'custom';
+  }
   await db.runAsync(
-    `UPDATE tasks SET title = ?, description = ?, recurrence = ?, sort_order = ?, image_uri = ?, sketch_json = ?, expiry_kind = ?, due_at = ?, updated_at = ?
+    `UPDATE tasks SET title = ?, description = ?, recurrence = ?, sort_order = ?, image_uri = ?, sketch_json = ?, expiry_kind = ?, due_at = ?, priority = ?, remind_time = ?, updated_at = ?
      WHERE id = ?`,
     [
       next.title,
@@ -129,10 +182,35 @@ export async function updateTask(
       next.sketch_json,
       next.expiry_kind ?? null,
       next.due_at ?? null,
+      next.priority ?? 'med',
+      next.remind_time ?? null,
       t,
       id,
     ],
   );
+}
+
+/**
+ * Ticks a task off or back on. A repeating task moves on to its next occurrence when ticked (ticking early
+ * counts for the upcoming one) and back to the one it was on when unticked.
+ */
+export async function setTaskCompleted(db: SQLiteDatabase, id: string, done: boolean): Promise<void> {
+  const t = now();
+  const cur = await getTask(db, id);
+  if (!cur) return;
+  let due = cur.due_at;
+  const rule = taskRepeat(cur);
+  if (rule.kind !== 'none') {
+    if (done) {
+      const from = new Date(Math.max(startOfDay(new Date()).getTime(), cur.due_at ?? 0));
+      const next = occurrenceAfter(rule, from);
+      if (next) due = endOfDay(next).getTime();
+    } else if (cur.completed_at != null && cur.due_at != null) {
+      const prev = occurrenceBefore(rule, new Date(cur.due_at));
+      if (prev) due = endOfDay(prev).getTime();
+    }
+  }
+  await db.runAsync('UPDATE tasks SET completed_at = ?, due_at = ?, updated_at = ? WHERE id = ?', [done ? t : null, due, t, id]);
 }
 
 export async function deleteTask(db: SQLiteDatabase, id: string): Promise<void> {
@@ -486,6 +564,31 @@ export async function insertExpense(
   const row = await db.getFirstAsync<ExpenseRow>('SELECT * FROM expenses WHERE id = ?', [id]);
   if (!row) throw new Error('insertExpense failed');
   return row;
+}
+
+export async function getExpense(db: SQLiteDatabase, id: string): Promise<ExpenseRow | null> {
+  return db.getFirstAsync<ExpenseRow>('SELECT * FROM expenses WHERE id = ?', [id]);
+}
+
+/** Changes an expense in place; returns the row as it was, for undo. */
+export async function updateExpense(
+  db: SQLiteDatabase,
+  id: string,
+  patch: Partial<Pick<ExpenseRow, 'title' | 'amount' | 'category' | 'date' | 'spent_at' | 'notes'>>,
+): Promise<ExpenseRow | null> {
+  const cur = await getExpense(db, id);
+  if (!cur) return null;
+  const next = { ...cur, ...patch };
+  await db.runAsync('UPDATE expenses SET title = ?, amount = ?, category = ?, date = ?, spent_at = ?, notes = ? WHERE id = ?', [
+    next.title,
+    next.amount,
+    next.category,
+    next.date,
+    next.spent_at,
+    next.notes,
+    id,
+  ]);
+  return cur;
 }
 
 export async function deleteExpense(db: SQLiteDatabase, id: string): Promise<void> {

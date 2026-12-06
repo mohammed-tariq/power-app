@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -16,6 +15,7 @@ import { deleteGoal, getGoal, insertGoal, updateGoal } from '../../db/repos';
 import type { GoalHorizon } from '../../db/types';
 import { GOAL_HORIZON_LABEL } from '../../utils/goalHorizon';
 import type { GoalsTasksStackParamList } from '../../navigation/RootNavigator';
+import { showAlert } from '../../components/Dialog';
 
 type Route = RouteProp<GoalsTasksStackParamList, 'GoalEdit'>;
 
@@ -55,7 +55,7 @@ export function GoalEditScreen() {
 
   const save = async () => {
     if (!db || !title.trim()) {
-      Alert.alert('Missing title', 'Please enter a goal title.');
+      showAlert('Missing title', 'Please enter a goal title.');
       return;
     }
     const p = Math.min(100, Math.max(0, parseInt(progress, 10) || 0));
@@ -80,7 +80,7 @@ export function GoalEditScreen() {
 
   const remove = () => {
     if (!db || !goalId) return;
-    Alert.alert('Delete goal?', 'This cannot be undone.', [
+    showAlert('Delete goal?', 'This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -118,7 +118,7 @@ export function GoalEditScreen() {
           value={title}
           onChangeText={setTitle}
           placeholder="Goal headline"
-          placeholderTextColor="#A39E97"
+          placeholderTextColor="#9AA8A1"
           className="rounded-2xl border border-ink-faint/25 bg-white px-4 py-3 text-base text-ink"
         />
 
@@ -155,7 +155,7 @@ export function GoalEditScreen() {
           value={description}
           onChangeText={setDescription}
           placeholder="Why this matters, success criteria…"
-          placeholderTextColor="#A39E97"
+          placeholderTextColor="#9AA8A1"
           multiline
           className="min-h-[120px] rounded-2xl border border-ink-faint/25 bg-white px-4 py-3 text-base text-ink"
           textAlignVertical="top"
@@ -169,7 +169,7 @@ export function GoalEditScreen() {
           onChangeText={setProgress}
           keyboardType="number-pad"
           placeholder="0"
-          placeholderTextColor="#A39E97"
+          placeholderTextColor="#9AA8A1"
           className="rounded-2xl border border-ink-faint/25 bg-white px-4 py-3 text-base text-ink"
         />
 

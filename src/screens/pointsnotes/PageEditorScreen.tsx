@@ -112,10 +112,10 @@ export function PageEditorScreen() {
     bump();
   };
 
-  const ink = isDark ? '#F3F2EE' : '#1C1B19';
-  const muted = isDark ? '#A39E97' : '#6B6560';
-  const surface = isDark ? '#1E1D1B' : '#FFFFFF';
-  const border = isDark ? '#3D3A36' : '#E8E6E1';
+  const ink = isDark ? '#ECF2EE' : '#ECF2EE';
+  const muted = isDark ? '#9AA8A1' : '#6F7D76';
+  const surface = isDark ? '#151D1A' : '#FFFFFF';
+  const border = isDark ? '#3A4842' : '#E8E6E1';
 
   const captureToolbarSelection = useCallback(() => {
     const len = body.length;
@@ -161,14 +161,14 @@ export function PageEditorScreen() {
     heading3: { color: ink, fontSize: 18, fontWeight: '600' as const, marginTop: 12 },
     paragraph: { marginTop: 0, marginBottom: 10 },
     bullet_list: { marginBottom: 8 },
-    link: { color: '#2D6A4F', textDecorationLine: 'underline' as const },
+    link: { color: '#3DD68C', textDecorationLine: 'underline' as const },
     code_inline: {
-      backgroundColor: isDark ? '#2A2926' : '#F3F2EE',
+      backgroundColor: isDark ? '#26322D' : '#ECF2EE',
       paddingHorizontal: 6,
       fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     },
     fence: {
-      backgroundColor: isDark ? '#2A2926' : '#F3F2EE',
+      backgroundColor: isDark ? '#26322D' : '#ECF2EE',
       padding: 12,
       marginVertical: 8,
       borderRadius: 8,
@@ -178,12 +178,12 @@ export function PageEditorScreen() {
   return (
     <KeyboardAvoidingView
       className={`flex-1 ${isDark ? 'bg-dsurface' : 'bg-surface'}`}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
       style={{ paddingTop: insets.top + 8 }}
     >
       <View className="flex-row items-center gap-2 px-2 pb-2">
         <Pressable onPress={() => navigation.goBack()} className="p-2" hitSlop={8}>
-          <Ionicons name="chevron-back" size={28} color={isDark ? '#F3F2EE' : '#1C1B19'} />
+          <Ionicons name="chevron-back" size={28} color={isDark ? '#ECF2EE' : '#ECF2EE'} />
         </Pressable>
         <Pressable onPress={() => setTitlePrompt(true)} className="min-w-0 flex-1">
           <Text className={`text-xl font-semibold ${isDark ? 'text-dink' : 'text-ink'}`} numberOfLines={2}>
@@ -202,13 +202,13 @@ export function PageEditorScreen() {
           onPress={() => setMode('edit')}
           className={`flex-1 items-center rounded-xl py-2 ${mode === 'edit' ? (isDark ? 'bg-dsurface-card' : 'bg-white') : ''}`}
         >
-          <Text className={`text-sm font-semibold ${mode === 'edit' ? 'text-accent' : muted}`}>Edit</Text>
+          <Text className={`text-sm font-semibold ${mode === 'edit' ? 'text-accent' : 'text-ng-muted'}`}>Edit</Text>
         </Pressable>
         <Pressable
           onPress={() => setMode('preview')}
           className={`flex-1 items-center rounded-xl py-2 ${mode === 'preview' ? (isDark ? 'bg-dsurface-card' : 'bg-white') : ''}`}
         >
-          <Text className={`text-sm font-semibold ${mode === 'preview' ? 'text-accent' : muted}`}>Preview</Text>
+          <Text className={`text-sm font-semibold ${mode === 'preview' ? 'text-accent' : 'text-ng-muted'}`}>Preview</Text>
         </Pressable>
       </View>
 
@@ -351,7 +351,7 @@ function ToolbarBtn({
       onPress={onPress}
       className={`flex-row items-center gap-1 rounded-xl border px-3 py-2 ${isDark ? 'border-dink-muted/40 bg-dsurface-card' : 'border-ink-faint/25 bg-white'}`}
     >
-      <Ionicons name={icon} size={16} color={isDark ? '#52B788' : '#1B4332'} />
+      <Ionicons name={icon} size={16} color={isDark ? '#3DD68C' : '#3DD68C'} />
       <Text className={`text-xs font-semibold ${isDark ? 'text-dink' : 'text-ink'}`}>{label}</Text>
     </Pressable>
   );

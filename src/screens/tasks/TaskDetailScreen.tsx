@@ -10,28 +10,29 @@ import { Ionicons } from '@expo/vector-icons';
 import { SketchPad, type SketchData } from '../../components/SketchPad';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getTask } from '../../db/repos';
-import type { TaskRecurrence } from '../../db/types';
+import { deleteTask, getTask, setTaskCompleted, updateTask } from '../../db/repos';
+import type { TaskPriority, TaskRecurrence, TaskRow } from '../../db/types';
 import type { GoalsTasksStackParamList } from '../../navigation/RootNavigator';
-import { formatTaskDueLine, isTaskOverdue } from '../../utils/taskExpiry';
+import { formatTaskDueLine, isTaskDoneToday, isTaskOverdue } from '../../utils/taskExpiry';
+import { showAlert } from '../../components/Dialog';
+import { ng } from '../../theme/nightGarden';
+import { describeRepeat, parseRepeat } from '../../utils/taskRepeat';
 
 type Route = RouteProp<GoalsTasksStackParamList, 'TaskDetail'>;
 type Nav = NativeStackNavigationProp<GoalsTasksStackParamList>;
 
-const recurrenceLabel: Record<string, string> = {
-  daily: 'Daily',
-  weekly: 'Weekly',
-  weekend: 'Weekend',
-  monthly: 'Monthly',
-  none: 'Once',
-};
+const PRIORITIES: { id: TaskPriority; label: string; color: string }[] = [
+  { id: 'low', label: 'Low', color: '#5D6B64' },
+  { id: 'med', label: 'Medium', color: ng.emerald },
+  { id: 'high', label: 'High', color: ng.amber },
+];
 
 export function TaskDetailScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const { taskId } = route.params;
-  const { db, revision } = useDatabase();
+  const { db, revision, bump } = useDatabase();
   const { isDark } = useTheme();
 
   const [title, setTitle] = useState('');
@@ -41,12 +42,14 @@ export function TaskDetailScreen() {
   const [sketch, setSketch] = useState<SketchData | null>(null);
   const [dueLine, setDueLine] = useState<string | null>(null);
   const [overdue, setOverdue] = useState(false);
+  const [row, setRow] = useState<TaskRow | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [missing, setMissing] = useState(false);
 
   const load = useCallback(async () => {
     if (!db) return;
     const row = await getTask(db, taskId);
+    setRow(row);
     if (row) {
       setMissing(false);
       setTitle(row.title);
@@ -78,21 +81,51 @@ export function TaskDetailScreen() {
     navigation.navigate('TaskEdit', { taskId });
   };
 
-  const ink = isDark ? '#F3F2EE' : '#1C1B19';
-  const muted = isDark ? '#A39E97' : '#6B6560';
+  const done = row ? isTaskDoneToday(row) : false;
+
+  const toggleDone = async () => {
+    if (!db || !row) return;
+    await setTaskCompleted(db, row.id, !done);
+    bump();
+  };
+
+  const setPriority = async (p: TaskPriority) => {
+    if (!db || !row) return;
+    await updateTask(db, row.id, { priority: p });
+    bump();
+  };
+
+  const confirmDelete = () => {
+    showAlert('Delete task?', title, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (!db) return;
+          await deleteTask(db, taskId);
+          bump();
+          navigation.goBack();
+        },
+      },
+    ]);
+  };
+
+  const ink = isDark ? '#ECF2EE' : '#ECF2EE';
+  const muted = isDark ? '#9AA8A1' : '#6F7D76';
 
   return (
     <View className={`flex-1 ${isDark ? 'bg-dsurface' : 'bg-surface'}`} style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center justify-between border-b border-ink-faint/15 px-4 py-3 dark:border-dink-muted/20">
         <Pressable onPress={() => navigation.goBack()} hitSlop={12} className="flex-row items-center gap-1">
-          <Ionicons name="chevron-back" size={22} color={isDark ? '#F3F2EE' : '#1B4332'} />
-          <Text className="text-base text-accent-dark dark:text-accent-soft">Back</Text>
+          <Ionicons name="chevron-back" size={22} color={isDark ? '#ECF2EE' : '#3DD68C'} />
+          <Text className="text-base text-accent-dark dark:text-accent">Back</Text>
         </Pressable>
         <Text className="text-lg font-semibold text-ink dark:text-dink">Task</Text>
         {loaded && !missing ? (
           <Pressable onPress={openEdit} hitSlop={12} className="flex-row items-center gap-1">
-            <Text className="text-base font-semibold text-accent-dark dark:text-accent-soft">Edit</Text>
-            <Ionicons name="create-outline" size={18} color={isDark ? '#52B788' : '#1B4332'} />
+            <Text className="text-base font-semibold text-accent-dark dark:text-accent">Edit</Text>
+            <Ionicons name="create-outline" size={18} color={isDark ? '#3DD68C' : '#3DD68C'} />
           </Pressable>
         ) : (
           <View className="w-[72px]" />
@@ -115,8 +148,8 @@ export function TaskDetailScreen() {
 
             <View className="mt-4 flex-row flex-wrap gap-2">
               <View className="rounded-full bg-accent/12 px-3 py-1.5 dark:bg-accent/25">
-                <Text className="text-xs font-semibold text-accent-dark dark:text-accent-soft">
-                  {recurrenceLabel[recurrence] ?? recurrence}
+                <Text className="text-xs font-semibold text-accent-dark dark:text-accent">
+                  {describeRepeat(parseRepeat(recurrence, new Date())) ?? 'Once'}
                 </Text>
               </View>
               {dueLine ? (
@@ -129,6 +162,27 @@ export function TaskDetailScreen() {
                   <Text className="text-xs font-semibold text-danger">Past due</Text>
                 </View>
               ) : null}
+            </View>
+
+            <Text className="mb-2 mt-6 text-xs font-semibold uppercase text-ink-muted">Priority</Text>
+            <View className="flex-row gap-2">
+              {PRIORITIES.map((p) => {
+                const on = row?.priority === p.id;
+                return (
+                  <Pressable
+                    key={p.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => void setPriority(p.id)}
+                    className="h-10 flex-1 items-center justify-center rounded-xl"
+                    style={on ? { backgroundColor: p.color } : { borderWidth: 1, borderColor: ng.line, backgroundColor: ng.bg }}
+                  >
+                    <Text className="font-inter-semibold text-[13px]" style={{ color: on ? ng.bg : ng.ink }}>
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
 
             {description ? (
@@ -162,6 +216,29 @@ export function TaskDetailScreen() {
           </>
         )}
       </ScrollView>
+
+      {loaded && !missing ? (
+        <View className="flex-row gap-2 border-t border-ng-nav-line px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Delete task"
+            onPress={confirmDelete}
+            className="h-12 w-12 items-center justify-center rounded-[14px] border border-ng-line"
+          >
+            <Ionicons name="trash-outline" size={20} color={ng.danger} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void toggleDone()}
+            className={`h-12 flex-1 flex-row items-center justify-center gap-2 rounded-[14px] ${done ? 'border border-ng-line' : 'bg-ng-emerald'}`}
+          >
+            <Ionicons name={done ? 'arrow-undo-outline' : 'checkmark'} size={18} color={done ? ng.ink : ng.bg} />
+            <Text className="font-inter-semibold text-[15px]" style={{ color: done ? ng.ink : ng.bg }}>
+              {done ? 'Mark not done' : 'Mark done'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }

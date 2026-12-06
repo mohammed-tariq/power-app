@@ -12,7 +12,7 @@ const CACHE_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours — balances freshness vs 
 
 const FALLBACK_QUOTE = {
   text: 'Small steps every day are better than a perfect plan you never start.',
-  author: 'Power App',
+  author: 'Ihsan',
 };
 
 const FALLBACK_AYAH = {

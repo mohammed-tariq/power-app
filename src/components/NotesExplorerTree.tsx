@@ -29,8 +29,8 @@ export function NotesExplorerTree({
   onFolderLongPress,
   isDark,
 }: Props) {
-  const ink = isDark ? '#F3F2EE' : '#1C1B19';
-  const muted = isDark ? '#6B6560' : '#A39E97';
+  const ink = isDark ? '#ECF2EE' : '#ECF2EE';
+  const muted = isDark ? '#6F7D76' : '#9AA8A1';
   const rowBg = isDark ? 'rgba(30,29,27,0.55)' : 'rgba(255,255,255,0.9)';
 
   return (
@@ -74,7 +74,7 @@ export function NotesExplorerTree({
                   isFolder ? (isOpen ? 'folder-open-outline' : 'folder-outline') : 'document-text-outline'
                 }
                 size={17}
-                color={isFolder ? (isDark ? '#A39E97' : '#6B6560') : muted}
+                color={isFolder ? (isDark ? '#9AA8A1' : '#6F7D76') : muted}
                 style={{ marginRight: 8 }}
               />
 

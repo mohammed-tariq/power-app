@@ -1,30 +1,52 @@
 import React from 'react';
-import {
-  DarkTheme,
-  DefaultTheme,
-  NavigatorScreenParams,
-  StackActions,
-} from '@react-navigation/native';
+import { DarkTheme, NavigatorScreenParams, StackActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme } from '../context/ThemeContext';
-import { HomeScreen } from '../screens/HomeScreen';
-import { SpiritualScreen } from '../screens/spiritual/SpiritualScreen';
-import { FocusScreen } from '../screens/focus/FocusScreen';
+import { BottomNav } from '../components/BottomNav';
+import { ng } from '../theme/nightGarden';
+import { AssistantScreen, ExpertChatScreen } from '../screens/assistant/AssistantScreen';
+import { ExpertProfileScreen } from '../screens/assistant/ExpertProfileScreen';
+import { NotificationsScreen } from '../screens/profile/NotificationsScreen';
+import { AboutMeScreen } from '../screens/profile/AboutMeScreen';
+import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import { HadithScreen } from '../screens/hadith/HadithScreen';
+import { HadithBooksScreen } from '../screens/hadith/HadithBooksScreen';
+import { HadithReaderScreen } from '../screens/hadith/HadithReaderScreen';
+import { HadithDetailScreen } from '../screens/hadith/HadithDetailScreen';
+import { HadithSearchScreen } from '../screens/hadith/HadithSearchScreen';
+import { HadithSavedScreen } from '../screens/hadith/HadithSavedScreen';
+import { TrophiesScreen } from '../screens/quit/TrophiesScreen';
+import { ReviewScreen } from '../screens/review/ReviewScreen';
+import { AccountScreen } from '../screens/account/AccountScreen';
+import type { CollectionId } from '../services/hadith';
+import { TodayScreen } from '../screens/today/TodayScreen';
+import { DeenScreen } from '../screens/deen/DeenScreen';
+import { QiblaScreen } from '../screens/deen/QiblaScreen';
+import { PlanScreen } from '../screens/plan/PlanScreen';
 import { TaskDetailScreen } from '../screens/tasks/TaskDetailScreen';
 import { TaskEditScreen } from '../screens/tasks/TaskEditScreen';
 import { GoalDetailScreen } from '../screens/goals/GoalDetailScreen';
 import { GoalEditScreen } from '../screens/goals/GoalEditScreen';
 import { HabitsScreen } from '../screens/habits/HabitsScreen';
-import { ExpensesScreen } from '../screens/expenses/ExpensesScreen';
+import { MoneyScreen } from '../screens/money/MoneyScreen';
+import { WalletSetupScreen } from '../screens/money/WalletSetupScreen';
+import { ZakatScreen } from '../screens/money/ZakatScreen';
 import { SubscriptionsScreen } from '../screens/subscriptions/SubscriptionsScreen';
-import { TrackersScreen } from '../screens/trackers/TrackersScreen';
-import { FitnessScreen } from '../screens/fitness/FitnessScreen';
 import { PointsNotesHomeScreen } from '../screens/pointsnotes/PointsNotesHomeScreen';
 import { NotesBrowseScreen } from '../screens/pointsnotes/NotesBrowseScreen';
 import { PageEditorScreen } from '../screens/pointsnotes/PageEditorScreen';
+import { AiSettingsScreen } from '../screens/ai/AiSettingsScreen';
+import { SavingsGoalsScreen } from '../screens/money/SavingsGoalsScreen';
+import { SavingsGoalScreen } from '../screens/money/SavingsGoalScreen';
+import { DebtsScreen } from '../screens/money/DebtsScreen';
+import { DebtScreen } from '../screens/money/DebtScreen';
+import { LibraryScreen } from '../screens/learn/LibraryScreen';
+import { LibraryItemScreen } from '../screens/learn/LibraryItemScreen';
+import { CoursesScreen } from '../screens/learn/CoursesScreen';
+import { CourseScreen } from '../screens/learn/CourseScreen';
+import { NetWorthScreen } from '../screens/money/NetWorthScreen';
+import { HistoryScreen } from '../screens/money/HistoryScreen';
 
 export type GoalsTasksStackParamList = {
   Focus: undefined;
@@ -40,20 +62,50 @@ export type PointsNotesStackParamList = {
   PageEditor: { pageId: string };
 };
 
+/** v2 tabs: Today (Home) · Plan (GoalsTasks) · Ask AI · Deen (Spiritual) · Money. */
 export type MainTabParamList = {
   Home: undefined;
-  Spiritual: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
-  Streaks: undefined;
-  PointsNotes: NavigatorScreenParams<PointsNotesStackParamList> | undefined;
+  Ask: undefined;
+  Spiritual: undefined;
+  Money: undefined;
 };
 
 export type RootStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
-  Money: undefined;
+  Profile: undefined;
+  Qibla: undefined;
+  /** Pre-v2 expenses screen: full history, periods, category breakdown, INR display. */
+  MoneyMore: undefined;
+  WalletSetup: undefined;
+  Zakat: undefined;
+  Hadith: undefined;
+  /** No collection: list all collections. */
+  HadithBooks: { collection?: CollectionId };
+  HadithReader: { collection: CollectionId; section: number; focus?: number };
+  HadithDetail: { collection: CollectionId; number: number };
+  HadithSearch: undefined;
+  HadithSaved: undefined;
+  Trophies: undefined;
+  Review: undefined;
+  Account: undefined;
+  Streaks: undefined;
+  PointsNotes: NavigatorScreenParams<PointsNotesStackParamList> | undefined;
   Subscriptions: undefined;
-  Fitness: undefined;
-  Trackers: undefined;
+  AiSettings: undefined;
+  SavingsGoals: undefined;
+  SavingsGoal: { id: string };
+  Debts: undefined;
+  Debt: { id: string };
+  Library: undefined;
+  LibraryItem: { id: string };
+  Courses: undefined;
+  ExpertChat: { id: string };
+  AboutMe: undefined;
+  Notifications: undefined;
+  ExpertProfile: { id?: string } | undefined;
+  Course: { id: string };
+  NetWorth: undefined;
 };
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -62,34 +114,22 @@ const GoalsTasksStack = createNativeStackNavigator<GoalsTasksStackParamList>();
 const PointsNotesStack = createNativeStackNavigator<PointsNotesStackParamList>();
 
 /** Used by App.tsx `NavigationContainer` (must stay above DatabaseProvider so bumps don’t remount navigation). */
-export const lightNavTheme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    background: '#FAFAF8',
-    card: '#FAFAF8',
-    primary: '#2D6A4F',
-    text: '#1C1B19',
-    border: '#E8E6E1',
-  },
-};
-
-export const darkNavTheme = {
+export const navTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: '#121211',
-    card: '#121211',
-    primary: '#52B788',
-    text: '#F3F2EE',
-    border: '#2A2926',
+    background: ng.bg,
+    card: ng.nav,
+    primary: ng.emerald,
+    text: ng.ink,
+    border: ng.navLine,
   },
 };
 
 function GoalsTasksNavigator() {
   return (
     <GoalsTasksStack.Navigator screenOptions={{ headerShown: false }}>
-      <GoalsTasksStack.Screen name="Focus" component={FocusScreen} />
+      <GoalsTasksStack.Screen name="Focus" component={PlanScreen} />
       <GoalsTasksStack.Screen name="TaskDetail" component={TaskDetailScreen} />
       <GoalsTasksStack.Screen name="TaskEdit" component={TaskEditScreen} />
       <GoalsTasksStack.Screen name="GoalDetail" component={GoalDetailScreen} />
@@ -109,53 +149,12 @@ function PointsNotesNavigator() {
 }
 
 function MainTabs() {
-  const { isDark } = useTheme();
-  const tabBarBg = isDark ? '#1E1D1B' : '#FFFFFF';
-  const border = isDark ? '#2A2926' : '#E8E6E1';
-  const active = isDark ? '#52B788' : '#1B4332';
-  const inactive = isDark ? '#6B6560' : '#A39E97';
-
   return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: active,
-        tabBarInactiveTintColor: inactive,
-        tabBarStyle: {
-          backgroundColor: tabBarBg,
-          borderTopColor: border,
-          paddingTop: 4,
-          height: 58,
-        },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-      }}
-    >
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{
-          tabBarLabel: 'Home',
-          tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
-        }}
-      />
-      <Tab.Screen
-        name="Spiritual"
-        component={SpiritualScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="sparkles-outline" size={size} color={color} />
-          ),
-        }}
-      />
+    <Tab.Navigator tabBar={(props) => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>
+      <Tab.Screen name="Home" component={TodayScreen} />
       <Tab.Screen
         name="GoalsTasks"
         component={GoalsTasksNavigator}
-        options={{
-          tabBarLabel: 'Goals',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="checkbox-outline" size={size} color={color} />
-          ),
-        }}
         listeners={({ navigation }) => ({
           tabPress: () => {
             // Stack can sit on TaskEdit (e.g. new task from Home). Pop to Focus so the list shows.
@@ -172,25 +171,9 @@ function MainTabs() {
           },
         })}
       />
-      <Tab.Screen
-        name="Streaks"
-        component={HabitsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="flame-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="PointsNotes"
-        component={PointsNotesNavigator}
-        options={{
-          tabBarLabel: 'Notes',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="layers-outline" size={size} color={color} />
-          ),
-        }}
-      />
+      <Tab.Screen name="Ask" component={AssistantScreen} />
+      <Tab.Screen name="Spiritual" component={DeenScreen} />
+      <Tab.Screen name="Money" component={MoneyScreen} />
     </Tab.Navigator>
   );
 }
@@ -203,10 +186,37 @@ export function RootNavigation() {
   return (
     <RootStack.Navigator screenOptions={{ headerShown: false }}>
       <RootStack.Screen name="Main" component={MainTabs} />
-      <RootStack.Screen name="Money" component={ExpensesScreen} />
+      <RootStack.Screen name="Profile" component={ProfileScreen} />
+      <RootStack.Screen name="Qibla" component={QiblaScreen} />
+      <RootStack.Screen name="MoneyMore" component={HistoryScreen} />
+      <RootStack.Screen name="WalletSetup" component={WalletSetupScreen} />
+      <RootStack.Screen name="Zakat" component={ZakatScreen} />
+      <RootStack.Screen name="Hadith" component={HadithScreen} />
+      <RootStack.Screen name="HadithBooks" component={HadithBooksScreen} />
+      <RootStack.Screen name="HadithReader" component={HadithReaderScreen} />
+      <RootStack.Screen name="HadithDetail" component={HadithDetailScreen} />
+      <RootStack.Screen name="HadithSearch" component={HadithSearchScreen} />
+      <RootStack.Screen name="HadithSaved" component={HadithSavedScreen} />
+      <RootStack.Screen name="Trophies" component={TrophiesScreen} />
+      <RootStack.Screen name="Review" component={ReviewScreen} />
+      <RootStack.Screen name="Account" component={AccountScreen} />
+      <RootStack.Screen name="Streaks" component={HabitsScreen} />
+      <RootStack.Screen name="PointsNotes" component={PointsNotesNavigator} />
       <RootStack.Screen name="Subscriptions" component={SubscriptionsScreen} />
-      <RootStack.Screen name="Fitness" component={FitnessScreen} />
-      <RootStack.Screen name="Trackers" component={TrackersScreen} />
+      <RootStack.Screen name="AiSettings" component={AiSettingsScreen} />
+      <RootStack.Screen name="SavingsGoals" component={SavingsGoalsScreen} />
+      <RootStack.Screen name="SavingsGoal" component={SavingsGoalScreen} />
+      <RootStack.Screen name="Debts" component={DebtsScreen} />
+      <RootStack.Screen name="Debt" component={DebtScreen} />
+      <RootStack.Screen name="Library" component={LibraryScreen} />
+      <RootStack.Screen name="LibraryItem" component={LibraryItemScreen} />
+      <RootStack.Screen name="Courses" component={CoursesScreen} />
+      <RootStack.Screen name="ExpertChat" component={ExpertChatScreen} />
+      <RootStack.Screen name="AboutMe" component={AboutMeScreen} />
+      <RootStack.Screen name="Notifications" component={NotificationsScreen} />
+      <RootStack.Screen name="ExpertProfile" component={ExpertProfileScreen} />
+      <RootStack.Screen name="Course" component={CourseScreen} />
+      <RootStack.Screen name="NetWorth" component={NetWorthScreen} />
     </RootStack.Navigator>
   );
 }

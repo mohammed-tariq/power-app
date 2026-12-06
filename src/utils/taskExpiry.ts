@@ -77,30 +77,45 @@ export function isTaskOverdue(dueAt: number | null | undefined): boolean {
   return Date.now() > dueAt;
 }
 
-/**
- * Home “Top 3” ordering: today → tomorrow → before weekend → weekend → custom → no deadline.
- * Within the same tier, uses list order (`sort_order`, then `created_at`).
- */
-function homeFocusRank(task: TaskRow): number {
-  const k = task.expiry_kind;
-  if (k === 'today') return 0;
-  if (k === 'tomorrow') return 1;
-  if (k === 'before_weekend') return 2;
-  if (k === 'weekend') return 3;
-  if (k === 'custom') return 4;
-  return 5;
-}
+const PRIORITY_RANK: Record<string, number> = { high: 0, med: 1, low: 2 };
+const DAY_MS = 86_400_000;
 
-export function sortTasksForHomeTopFocus(tasks: TaskRow[]): TaskRow[] {
+/**
+ * Home “Top 3” ordering:
+ * 1. Open tasks before ones already ticked today.
+ * 2. Urgent first: overdue or due within the next 24 hours.
+ * 3. Higher priority first.
+ * 4. Nearer deadline first; tasks without a date last.
+ * Ties keep list order (`sort_order`, then `created_at`).
+ */
+export function sortTasksForHomeTopFocus(tasks: TaskRow[], now = Date.now()): TaskRow[] {
+  const key = (t: TaskRow) => [
+    isTaskDoneToday(t) ? 1 : 0,
+    t.due_at != null && t.due_at - now < DAY_MS ? 0 : 1,
+    PRIORITY_RANK[t.priority] ?? 1,
+    t.due_at ?? Number.MAX_SAFE_INTEGER,
+    t.sort_order,
+    t.created_at,
+  ];
   return [...tasks].sort((a, b) => {
-    const ra = homeFocusRank(a);
-    const rb = homeFocusRank(b);
-    if (ra !== rb) return ra - rb;
-    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
-    return a.created_at - b.created_at;
+    const ka = key(a);
+    const kb = key(b);
+    for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i]! - kb[i]!;
+    return 0;
   });
 }
 
 export function pickTopHomeTasks(tasks: TaskRow[], n = 3): TaskRow[] {
   return sortTasksForHomeTopFocus(tasks).slice(0, n);
+}
+
+/** Ticked off today. A one-off ticked on an earlier day counts as done for good. */
+export function isTaskDoneToday(row: Pick<TaskRow, 'completed_at'>): boolean {
+  return row.completed_at != null && row.completed_at >= startOfDay(new Date()).getTime();
+}
+
+/** Still belongs on today's lists: not a one-off finished before today. */
+export function isTaskOpenOrDoneToday(row: Pick<TaskRow, 'completed_at' | 'recurrence'>): boolean {
+  if (row.completed_at == null || isTaskDoneToday(row)) return true;
+  return row.recurrence !== 'none';
 }
