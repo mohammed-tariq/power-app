@@ -143,6 +143,20 @@ export async function startJourney(db: SQLiteDatabase, day: string): Promise<voi
 }
 
 /**
+ * Starts the journey over from `day`: every area back to camp 1, and all nights, weeks, taps, ticked
+ * tasks and level-ups cleared. The ladders and the salah log stay. Plain deletes, so sync carries them.
+ */
+export async function resetJourney(db: SQLiteDatabase, day: string): Promise<void> {
+  const t = Date.now();
+  await db.runAsync('DELETE FROM journey_nights');
+  await db.runAsync('DELETE FROM journey_weeks');
+  await db.runAsync('DELETE FROM journey_levelups');
+  await db.runAsync("UPDATE journey_items SET done_at = NULL, updated_at = ? WHERE kind = 'milestone' AND done_at IS NOT NULL", [t]);
+  await db.runAsync('UPDATE journey_areas SET camp = 1, camp_started = ?, updated_at = ?', [day, t]);
+  await AsyncStorage.setItem(JOURNEY_START_KEY, day);
+}
+
+/**
  * Climbs every area whose camp is complete, one camp at a time (the next camp starts counting tomorrow).
  * Returns the new level-ups so the screen can celebrate them.
  */

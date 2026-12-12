@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 
 import { Button, Card, Eyebrow, Muted, Screen, ScreenTitle } from '../../components/ui';
@@ -16,6 +17,7 @@ import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { fonts, ng } from '../../theme/nightGarden';
 import { AreaRow } from './AreaRow';
 import { JourneyTodayCards, stageOf } from './JourneyToday';
+import { StartOverSheet } from './StartOverSheet';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 /** Today: what to tick. Progress: how you're doing. */
@@ -30,6 +32,8 @@ export function JourneyScreen() {
   const { db, bump } = useDatabase();
   const { journey, error, reload } = useJourney();
   const [tab, setTab] = useState<JourneyTab>('today');
+  const [startOver, setStartOver] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const today = dayKey(new Date());
   const night = nightKey(new Date());
@@ -83,8 +87,23 @@ export function JourneyScreen() {
           <Eyebrow className="text-ng-emerald">{startDay ? `Starts ${format(parseISO(startDay), 'd MMM yyyy')}` : `Day ${dayN}`}</Eyebrow>
           <ScreenTitle>Journey</ScreenTitle>
         </View>
-        <Muted className="pb-1">{format(new Date(), 'EEE d MMM')}</Muted>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start over: pick a first day and clear test data"
+          onPress={() => setStartOver(true)}
+          hitSlop={8}
+          className="flex-row items-center gap-1.5 rounded-full border border-ng-line px-3 py-1.5"
+        >
+          <Ionicons name="refresh" size={14} color={ng.muted} />
+          <Text className="font-inter-medium text-[12.5px] text-ng-muted">Start over</Text>
+        </Pressable>
       </View>
+
+      {notice ? (
+        <Pressable onPress={() => setNotice(null)} className="rounded-2xl border border-ng-emerald-line bg-ng-emerald-soft p-3">
+          <Text className="font-inter text-[13px] text-ng-ink">{notice}</Text>
+        </Pressable>
+      ) : null}
 
       {startDay ? (
         <Card>
@@ -179,6 +198,15 @@ export function JourneyScreen() {
         </>
       )}
 
+      <StartOverSheet
+        visible={startOver}
+        onClose={() => setStartOver(false)}
+        onDone={(day) => {
+          setStartOver(false);
+          setTab('today');
+          setNotice(`Fresh start: every area is at camp 1, counting from ${format(parseISO(day), 'd MMMM')}.`);
+        }}
+      />
       <LevelUpModal
         ups={data.unseen}
         level={level.level}
