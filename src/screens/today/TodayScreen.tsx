@@ -41,6 +41,7 @@ import { fajrOnTimeStreak, habitStreakDays } from '../../utils/streaks';
 import { isTaskDoneToday, isTaskOpenOrDoneToday, isTaskOverdue, pickTopHomeTasks } from '../../utils/taskExpiry';
 import { describeRepeat, taskRepeat } from '../../utils/taskRepeat';
 import { AddTaskSheet } from '../plan/AddTaskSheet';
+import { JourneyMountainCard } from '../journey/JourneyToday';
 import { StreakTicker } from '../../components/StreakTicker';
 
 type Nav = CompositeNavigationProp<
@@ -326,6 +327,8 @@ export function TodayScreen() {
           </View>
         ) : null}
       </Card>
+
+      <JourneyMountainCard />
 
       {/* Daily score */}
       <Card accessibilityLabel="Daily score" className="flex-row items-center" style={{ gap: 18 }}>

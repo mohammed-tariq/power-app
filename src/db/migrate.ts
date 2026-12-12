@@ -537,6 +537,74 @@ async function ensureTaskRemindTime(db: SQLiteDatabase): Promise<void> {
   }
 }
 
+/**
+ * Journey mode: 8 areas, each climbing 15 camps. The ladders are data (journey_items) so they can be
+ * edited later; nights and weeks record what counted toward the current camp.
+ */
+async function ensureJourneyTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS journey_areas (
+      area TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      cadence TEXT NOT NULL DEFAULT 'week',
+      camp INTEGER NOT NULL DEFAULT 1,
+      camp_started TEXT NOT NULL,
+      today_text TEXT,
+      goal15 TEXT,
+      config_json TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS journey_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      area TEXT NOT NULL,
+      level INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      text TEXT NOT NULL,
+      hard TEXT,
+      part TEXT,
+      replaces TEXT,
+      need_json TEXT,
+      wait_json TEXT,
+      done_at INTEGER,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_journey_items_area ON journey_items(area, level);
+    CREATE TABLE IF NOT EXISTS journey_nights (
+      area TEXT NOT NULL,
+      day TEXT NOT NULL,
+      status TEXT NOT NULL,
+      answers_json TEXT,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (area, day)
+    );
+    CREATE TABLE IF NOT EXISTS journey_weeks (
+      area TEXT NOT NULL,
+      week TEXT NOT NULL,
+      taps INTEGER NOT NULL DEFAULT 0,
+      status TEXT,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (area, week)
+    );
+    CREATE TABLE IF NOT EXISTS journey_levelups (
+      id TEXT PRIMARY KEY NOT NULL,
+      area TEXT NOT NULL,
+      from_camp INTEGER NOT NULL,
+      to_camp INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      seen INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+  for (const col of ['target_taps', 'day_taps']) {
+    try {
+      await db.execAsync(`ALTER TABLE journey_weeks ADD COLUMN ${col} TEXT;`);
+    } catch {
+      /* column already present */
+    }
+  }
+}
+
 /** Courses are tracked as ongoing / upcoming / completed, with optional dates on the course and each module. */
 async function ensureCourseTracking(db: SQLiteDatabase): Promise<void> {
   for (const sql of [
@@ -578,6 +646,7 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await ensureCourseTracking(db);
   await ensureExpertsTable(db);
   await ensureTaskRemindTime(db);
+  await ensureJourneyTables(db);
   // Last: triggers are built from the final columns of every synced table.
   await ensureSyncTracking(db);
 }

@@ -47,6 +47,11 @@ import { CoursesScreen } from '../screens/learn/CoursesScreen';
 import { CourseScreen } from '../screens/learn/CourseScreen';
 import { NetWorthScreen } from '../screens/money/NetWorthScreen';
 import { HistoryScreen } from '../screens/money/HistoryScreen';
+import { JourneyScreen } from '../screens/journey/JourneyScreen';
+import { JourneyAreaScreen } from '../screens/journey/JourneyAreaScreen';
+import { JourneyNextScreen } from '../screens/journey/JourneyNextScreen';
+import { JourneyReviewScreen } from '../screens/journey/JourneyReviewScreen';
+import type { AreaKey } from '../journey/types';
 
 export type GoalsTasksStackParamList = {
   Focus: undefined;
@@ -62,10 +67,11 @@ export type PointsNotesStackParamList = {
   PageEditor: { pageId: string };
 };
 
-/** v2 tabs: Today (Home) · Plan (GoalsTasks) · Ask AI · Deen (Spiritual) · Money. */
+/** Tabs: Today (Home) · Deen (Spiritual) · Ask AI · Journey · Money. Plan (GoalsTasks) is a tab route kept off the bar, opened from Today and More. */
 export type MainTabParamList = {
   Home: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
+  Journey: undefined;
   Ask: undefined;
   Spiritual: undefined;
   Money: undefined;
@@ -106,6 +112,9 @@ export type RootStackParamList = {
   ExpertProfile: { id?: string } | undefined;
   Course: { id: string };
   NetWorth: undefined;
+  JourneyArea: { area: AreaKey };
+  JourneyNext: undefined;
+  JourneyReview: undefined;
 };
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -152,6 +161,11 @@ function MainTabs() {
   return (
     <Tab.Navigator tabBar={(props) => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Home" component={TodayScreen} />
+      <Tab.Screen name="Spiritual" component={DeenScreen} />
+      <Tab.Screen name="Ask" component={AssistantScreen} />
+      <Tab.Screen name="Journey" component={JourneyScreen} />
+      <Tab.Screen name="Money" component={MoneyScreen} />
+      {/* Not on the bar: opened from Today (All tasks, Focus, a task) and More. */}
       <Tab.Screen
         name="GoalsTasks"
         component={GoalsTasksNavigator}
@@ -171,9 +185,6 @@ function MainTabs() {
           },
         })}
       />
-      <Tab.Screen name="Ask" component={AssistantScreen} />
-      <Tab.Screen name="Spiritual" component={DeenScreen} />
-      <Tab.Screen name="Money" component={MoneyScreen} />
     </Tab.Navigator>
   );
 }
@@ -186,6 +197,9 @@ export function RootNavigation() {
   return (
     <RootStack.Navigator screenOptions={{ headerShown: false }}>
       <RootStack.Screen name="Main" component={MainTabs} />
+      <RootStack.Screen name="JourneyArea" component={JourneyAreaScreen} />
+      <RootStack.Screen name="JourneyNext" component={JourneyNextScreen} />
+      <RootStack.Screen name="JourneyReview" component={JourneyReviewScreen} />
       <RootStack.Screen name="Profile" component={ProfileScreen} />
       <RootStack.Screen name="Qibla" component={QiblaScreen} />
       <RootStack.Screen name="MoneyMore" component={HistoryScreen} />

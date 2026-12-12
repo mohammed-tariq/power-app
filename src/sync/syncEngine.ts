@@ -14,6 +14,12 @@ import { KEY_CURRENCY, KEY_INR_PER_AED, loadMoneyDisplay } from '../utils/moneyD
 
 const PAGE = 500;
 const KV_SNAPSHOT_KEY = '@power_app_sync_kv_snapshot';
+/**
+ * Bump when a build adds synced tables or columns. An older build skips rows it doesn't know
+ * while its cursor moves past them, so the first sync on a newer build pulls everything once more.
+ */
+const SYNC_SCHEMA = 4;
+const SYNC_SCHEMA_KEY = '@power_app_sync_schema';
 
 /** Settings worth carrying to a new phone (daily counters like dhikr are left out). */
 const KV_KEYS = [
@@ -28,6 +34,7 @@ const KV_KEYS = [
   '@power_app_streak_shield',
   '@power_app_week_focus',
   '@power_app_quit_celebrated',
+  '@power_app_journey_start',
   '@power_money_display_currency',
   '@power_money_inr_per_aed',
   '@power_app_ai_prefs',
@@ -230,10 +237,14 @@ export async function syncNow(db: SQLiteDatabase): Promise<SyncResult> {
     await enqueueAllRows(db);
     const pushed = (await push(db, userId)) + (await pushKv(userId));
     await db.runAsync('UPDATE sync_state SET bootstrapped = 1 WHERE id = 1');
+    await AsyncStorage.setItem(SYNC_SCHEMA_KEY, String(SYNC_SCHEMA));
     return { pushed, pulled };
   }
 
+  // Local changes go up first, so re-pulling everything can't overwrite them.
   const pushed = (await push(db, userId)) + (await pushKv(userId));
-  const { pulled } = await pull(db, state.last_pull);
+  const schemaBehind = Number((await AsyncStorage.getItem(SYNC_SCHEMA_KEY)) ?? 0) < SYNC_SCHEMA;
+  const { pulled } = await pull(db, schemaBehind ? null : state.last_pull);
+  if (schemaBehind) await AsyncStorage.setItem(SYNC_SCHEMA_KEY, String(SYNC_SCHEMA));
   return { pushed, pulled };
 }
