@@ -34,6 +34,13 @@ const WalletIcon = ({ color }: IconProps) => (
   </Svg>
 );
 
+const MountainIcon = ({ color }: IconProps) => (
+  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M2.5 20l6.5-11 4 6.5 2.5-4 6 8.5z" />
+    <Path d="M15.5 7V3.5l3 1.2-3 1.2" />
+  </Svg>
+);
+
 const SparkleIcon = ({ color }: IconProps) => (
   <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round">
     <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
@@ -45,11 +52,12 @@ const SparkleIcon = ({ color }: IconProps) => (
 const ITEMS: Record<string, { label: string; Icon: React.ComponentType<IconProps>; active: string }> = {
   Home: { label: 'Today', Icon: HomeIcon, active: ng.emerald },
   GoalsTasks: { label: 'Plan', Icon: PlanIcon, active: ng.emerald },
+  Journey: { label: 'Journey', Icon: MountainIcon, active: ng.emerald },
   Spiritual: { label: 'Deen', Icon: MoonIcon, active: ng.amber },
   Money: { label: 'Money', Icon: WalletIcon, active: ng.emerald },
 };
 
-/** v2 bottom navigation: Today · Plan · Ask AI (centre) · Deen · Money. */
+/** Bottom navigation: Today · Plan · Journey · Ask AI · Deen · Money. */
 export function BottomNav({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const [keyboard, setKeyboard] = useState(false);
@@ -130,7 +138,7 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
             onPress={onPress}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
-            style={{ minWidth: 60, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ minWidth: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <item.Icon color={color} />
             <Text

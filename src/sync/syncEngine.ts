@@ -28,6 +28,7 @@ const KV_KEYS = [
   '@power_app_streak_shield',
   '@power_app_week_focus',
   '@power_app_quit_celebrated',
+  '@power_app_journey_start',
   '@power_money_display_currency',
   '@power_money_inr_per_aed',
   '@power_app_ai_prefs',

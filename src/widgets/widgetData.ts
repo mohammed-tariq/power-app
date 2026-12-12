@@ -5,7 +5,7 @@ import { getFardPrayersInRange, upsertFardPrayer } from '../db/prayerRepos';
 import { getHabitLogs, getHabits, getTasks } from '../db/repos';
 import { getReflections } from '../db/routineRepos';
 import type { FardPrayerKey } from '../db/types';
-import { getDhikr, getDhikrList, saveDhikr, type DhikrItem, type DhikrState } from '../services/deenLocal';
+import { getDhikr, getDhikrList, saveDhikr, withTap, type DhikrItem, type DhikrState } from '../services/deenLocal';
 import { FARD_ORDER, duePrayers, findNextPrayer, formatCountdown, formatShortTime, formatTime, loadPrayerDays } from '../services/prayerTimes';
 import { isTaskDoneToday, isTaskOpenOrDoneToday, pickTopHomeTasks } from '../utils/taskExpiry';
 
@@ -102,7 +102,7 @@ export async function getDhikrWidgetData(): Promise<DhikrWidgetData> {
 export async function tapDhikrFromWidget(): Promise<void> {
   const { state, item } = await getDhikrWidgetData();
   const count = state.count >= item.target ? 1 : state.count + 1;
-  await saveDhikr({ ...state, selected: item.id, count, todayTotal: state.todayTotal + 1 });
+  await saveDhikr(withTap(state, item.id, count));
 }
 
 /** Switch to the next dhikr in the user's list. */

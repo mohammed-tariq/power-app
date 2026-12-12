@@ -17,6 +17,7 @@ import {
   getDhikrList,
   saveDhikr,
   saveDhikrList,
+  withTap,
   type DhikrItem,
   type DhikrState,
 } from '../../services/deenLocal';
@@ -74,7 +75,7 @@ export function DhikrCard() {
     if (count === cur.target) Vibration.vibrate([0, 60, 80, 60]);
     // Long rounds also buzz every 33, so you can count without looking.
     else if (cur.target >= 99 && count % 33 === 0) Vibration.vibrate(25);
-    update({ ...s, count, todayTotal: s.todayTotal + 1 });
+    update(withTap(s, cur.id, count));
   };
 
   const onSave = (item: DhikrItem) => {

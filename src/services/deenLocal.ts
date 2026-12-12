@@ -54,14 +54,31 @@ export async function getDhikrList(): Promise<DhikrItem[]> {
 export const saveDhikrList = (list: DhikrItem[]) => writeJson(DHIKR_LIST_KEY, list);
 
 /** `selected` is a DhikrItem id; `preset` is the old index-based field, read once for migration. */
-export type DhikrState = { day: string; selected: string; count: number; todayTotal: number; preset?: number };
+/** `byItem` counts today's taps per dhikr id, so Journey can read "100× SubhanAllahi wa bihamdihi". */
+export type DhikrState = {
+  day: string;
+  selected: string;
+  count: number;
+  todayTotal: number;
+  byItem?: Record<string, number>;
+  preset?: number;
+};
 
 export async function getDhikr(): Promise<DhikrState> {
   const s = await readJson<DhikrState>(DHIKR_KEY, { day: todayKey(), selected: DHIKR_PRESETS[0]!.id, count: 0, todayTotal: 0 });
   const selected = s.selected ?? DHIKR_PRESETS[s.preset ?? 0]?.id ?? DHIKR_PRESETS[0]!.id;
   // New day: keep the chosen dhikr, clear the counts.
-  return s.day === todayKey() ? { ...s, selected } : { day: todayKey(), selected, count: 0, todayTotal: 0 };
+  return s.day === todayKey() ? { ...s, selected } : { day: todayKey(), selected, count: 0, todayTotal: 0, byItem: {} };
 }
+
+/** One counted tap on dhikr `id`: today's total and that dhikr's own count go up. */
+export const withTap = (s: DhikrState, id: string, count: number): DhikrState => ({
+  ...s,
+  selected: id,
+  count,
+  todayTotal: s.todayTotal + 1,
+  byItem: { ...(s.byItem ?? {}), [id]: (s.byItem?.[id] ?? 0) + 1 },
+});
 
 export const saveDhikr = ({ preset: _old, ...s }: DhikrState) => writeJson(DHIKR_KEY, s);
 

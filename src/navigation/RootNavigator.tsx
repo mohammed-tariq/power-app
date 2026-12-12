@@ -47,6 +47,11 @@ import { CoursesScreen } from '../screens/learn/CoursesScreen';
 import { CourseScreen } from '../screens/learn/CourseScreen';
 import { NetWorthScreen } from '../screens/money/NetWorthScreen';
 import { HistoryScreen } from '../screens/money/HistoryScreen';
+import { JourneyScreen } from '../screens/journey/JourneyScreen';
+import { JourneyAreaScreen } from '../screens/journey/JourneyAreaScreen';
+import { JourneyNextScreen } from '../screens/journey/JourneyNextScreen';
+import { JourneyReviewScreen } from '../screens/journey/JourneyReviewScreen';
+import type { AreaKey } from '../journey/types';
 
 export type GoalsTasksStackParamList = {
   Focus: undefined;
@@ -62,10 +67,11 @@ export type PointsNotesStackParamList = {
   PageEditor: { pageId: string };
 };
 
-/** v2 tabs: Today (Home) · Plan (GoalsTasks) · Ask AI · Deen (Spiritual) · Money. */
+/** Tabs: Today (Home) · Plan (GoalsTasks) · Journey · Ask AI · Deen (Spiritual) · Money. */
 export type MainTabParamList = {
   Home: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
+  Journey: undefined;
   Ask: undefined;
   Spiritual: undefined;
   Money: undefined;
@@ -106,6 +112,9 @@ export type RootStackParamList = {
   ExpertProfile: { id?: string } | undefined;
   Course: { id: string };
   NetWorth: undefined;
+  JourneyArea: { area: AreaKey };
+  JourneyNext: undefined;
+  JourneyReview: undefined;
 };
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -171,6 +180,7 @@ function MainTabs() {
           },
         })}
       />
+      <Tab.Screen name="Journey" component={JourneyScreen} />
       <Tab.Screen name="Ask" component={AssistantScreen} />
       <Tab.Screen name="Spiritual" component={DeenScreen} />
       <Tab.Screen name="Money" component={MoneyScreen} />
@@ -186,6 +196,9 @@ export function RootNavigation() {
   return (
     <RootStack.Navigator screenOptions={{ headerShown: false }}>
       <RootStack.Screen name="Main" component={MainTabs} />
+      <RootStack.Screen name="JourneyArea" component={JourneyAreaScreen} />
+      <RootStack.Screen name="JourneyNext" component={JourneyNextScreen} />
+      <RootStack.Screen name="JourneyReview" component={JourneyReviewScreen} />
       <RootStack.Screen name="Profile" component={ProfileScreen} />
       <RootStack.Screen name="Qibla" component={QiblaScreen} />
       <RootStack.Screen name="MoneyMore" component={HistoryScreen} />
