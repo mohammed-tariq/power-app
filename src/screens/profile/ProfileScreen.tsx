@@ -13,12 +13,14 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type Item = {
   key: keyof RootStackParamList;
+  params?: RootStackParamList[keyof RootStackParamList];
   label: string;
   hint: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
 };
 
 const ITEMS: Item[] = [
+  { key: 'Main', params: { screen: 'GoalsTasks' }, label: 'Plan', hint: 'Tasks, goals and focus', icon: 'checkbox-outline' },
   { key: 'AboutMe', label: 'About me', hint: 'Facts every expert and Ask AI should know', icon: 'person-outline' },
   { key: 'Notifications', label: 'Notifications', hint: 'Salah, tasks, bills, reminders, quiet hours', icon: 'notifications-outline' },
   { key: 'Account', label: 'Account & sync', hint: 'Back up to the cloud, use on more phones', icon: 'cloud-outline' },
@@ -29,7 +31,7 @@ const ITEMS: Item[] = [
   { key: 'Review', label: 'Weekly review', hint: 'Scores, numbers, trophies, monthly recap', icon: 'stats-chart-outline' },
 ];
 
-/** Opened from the profile button: everything that isn't one of the five tabs. */
+/** Opened from the profile button: everything that isn't on the bottom bar. */
 export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
   const [name, setName] = useState('');
@@ -64,9 +66,9 @@ export function ProfileScreen() {
       <View className="gap-2.5">
         {ITEMS.map((it) => (
           <Pressable
-            key={it.key}
+            key={it.label}
             accessibilityRole="button"
-            onPress={() => navigation.navigate(it.key as never)}
+            onPress={() => (navigation.navigate as (name: string, params?: object) => void)(it.key, it.params)}
             className="flex-row items-center gap-3 rounded-2xl border border-ng-line bg-ng-card px-4 py-3.5 active:opacity-80"
           >
             <View className="h-10 w-10 items-center justify-center rounded-xl bg-ng-raised">

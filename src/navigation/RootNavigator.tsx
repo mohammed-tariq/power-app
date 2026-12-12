@@ -67,7 +67,7 @@ export type PointsNotesStackParamList = {
   PageEditor: { pageId: string };
 };
 
-/** Tabs: Today (Home) · Plan (GoalsTasks) · Journey · Ask AI · Deen (Spiritual) · Money. */
+/** Tabs: Today (Home) · Deen (Spiritual) · Ask AI · Journey · Money. Plan (GoalsTasks) is a tab route kept off the bar, opened from Today and More. */
 export type MainTabParamList = {
   Home: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
@@ -161,6 +161,11 @@ function MainTabs() {
   return (
     <Tab.Navigator tabBar={(props) => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Home" component={TodayScreen} />
+      <Tab.Screen name="Spiritual" component={DeenScreen} />
+      <Tab.Screen name="Ask" component={AssistantScreen} />
+      <Tab.Screen name="Journey" component={JourneyScreen} />
+      <Tab.Screen name="Money" component={MoneyScreen} />
+      {/* Not on the bar: opened from Today (All tasks, Focus, a task) and More. */}
       <Tab.Screen
         name="GoalsTasks"
         component={GoalsTasksNavigator}
@@ -180,10 +185,6 @@ function MainTabs() {
           },
         })}
       />
-      <Tab.Screen name="Journey" component={JourneyScreen} />
-      <Tab.Screen name="Ask" component={AssistantScreen} />
-      <Tab.Screen name="Spiritual" component={DeenScreen} />
-      <Tab.Screen name="Money" component={MoneyScreen} />
     </Tab.Navigator>
   );
 }

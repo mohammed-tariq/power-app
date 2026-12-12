@@ -2,32 +2,37 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 
-import { Button, Card, Eyebrow, Muted, ProgressBar, Screen, ScreenTitle, SectionTitle } from '../../components/ui';
+import { Button, Card, Eyebrow, Muted, Screen, ScreenTitle } from '../../components/ui';
+import { Segmented } from '../../components/ui/kit';
 import { useDatabase } from '../../context/DatabaseContext';
-import { addWeekTap, markLevelUpsSeen, setMilestoneDone, startJourney } from '../../db/journeyRepos';
-import { AREA_META, areaColor, areaName } from '../../journey/areas';
-import { CAMPS_PER_LEVEL, dayKey, lowestArea, missedYesterday, needOf, nightKey, waitOf, weekKey, type AreaState } from '../../journey/engine';
+import { markLevelUpsSeen, startJourney } from '../../db/journeyRepos';
+import { areaColor, areaName } from '../../journey/areas';
+import { CAMPS, CAMPS_PER_LEVEL, dayKey, missedYesterday, needOf, nightKey, weekFill, weekKey, type AreaState } from '../../journey/engine';
 import { useJourney } from '../../journey/useJourney';
 import type { AreaKey } from '../../journey/types';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { fonts, ng } from '../../theme/nightGarden';
-import { NightCheckinSheet } from './NightCheckinSheet';
+import { AreaRow } from './AreaRow';
+import { JourneyTodayCards, stageOf } from './JourneyToday';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+/** Today: what to tick. Progress: how you're doing. */
+type JourneyTab = 'today' | 'progress';
 
-/** Journey home: your Journey Level, tonight's check-in, this week's targets and what's next. */
+/**
+ * Journey tab, in two parts: Today (Daily, This week, To do once: everything to tick) and Progress
+ * (your stage and level line, then each area's camp and the 14 days that decide it).
+ */
 export function JourneyScreen() {
   const navigation = useNavigation<Nav>();
   const { db, bump } = useDatabase();
   const { journey, error, reload } = useJourney();
-  const [checkin, setCheckin] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [tab, setTab] = useState<JourneyTab>('today');
 
   const today = dayKey(new Date());
   const night = nightKey(new Date());
-  const week = weekKey(today);
 
   if (!journey) {
     return (
@@ -58,21 +63,18 @@ export function JourneyScreen() {
   }
 
   const nightAreas = states.filter((s) => s.area.cadence === 'night');
-  const weekAreas = states.filter((s) => s.area.cadence === 'week');
-  const doneTonight = nightAreas.every((s) => data.nights.some((n) => n.area === s.area.area && n.day === night));
-  const low = lowestArea(states);
+  const tonightCounts = nightAreas.every((s) => data.nights.some((n) => n.area === s.area.area && n.day === night && n.status !== 'miss'));
   const missed = startDay ? [] : nightAreas.filter((s) => missedYesterday(s.area, data.nights, night)).map((s) => areaName(s.area.area));
-  const openMilestones = states
-    .flatMap((s) => s.milestones.filter((m) => !m.done_at).map((m) => ({ m, s })))
-    .sort((x, y) => x.s.area.camp - y.s.area.camp)
-    .slice(0, 3);
   const dayN = startDay ? 0 : differenceInCalendarDays(new Date(), parseISO(journey.firstDay)) + 1;
-
-  const tap = async (area: AreaKey, delta: number) => {
-    if (!db) return;
-    await addWeekTap(db, area, week, delta);
-    bump();
-  };
+  // Weeks close themselves from your taps. Only a week that fell short asks whether it was a hard week.
+  const lastWeek = weekKey(dayKey(subDays(new Date(), 7)));
+  const short = startDay
+    ? []
+    : states.filter((s) => {
+        if (s.area.cadence !== 'week' || lastWeek < weekKey(s.area.camp_started)) return false;
+        const row = data.weeks.find((w) => w.area === s.area.area && w.week === lastWeek);
+        return !row?.status && !weekFill(row, needOf(s.line));
+      });
 
   return (
     <Screen>
@@ -99,116 +101,84 @@ export function JourneyScreen() {
         </Card>
       ) : null}
 
-      <Pressable accessibilityRole="button" onPress={() => navigation.navigate('JourneyNext')}>
-        <Card>
-          <View className="flex-row items-end justify-between">
-            <View>
-              <Muted className="text-xs uppercase tracking-[1px]">Journey Level</Muted>
-              <Text style={{ fontFamily: fonts.displayBold, fontSize: 46, lineHeight: 50, color: ng.ink }}>{level.level}</Text>
-            </View>
-            <View className="items-end pb-1">
-              <Text className="font-inter-semibold text-[13px] text-ng-ink">
-                {level.toNext} camp{level.toNext === 1 ? '' : 's'} to Level {level.level + 1}
-              </Text>
-              <Muted className="text-xs">{level.total} of 120 camps</Muted>
-            </View>
-          </View>
-          <View className="flex-row gap-[3px]">
-            {Array.from({ length: CAMPS_PER_LEVEL }, (_, i) => (
-              <View key={i} className="h-2 flex-1 rounded-[3px]" style={{ backgroundColor: i < level.into ? ng.emerald : ng.line }} />
-            ))}
-          </View>
-          <View className="flex-row justify-between">
-            {states.map((s) => (
-              <View key={s.area.area} className="items-center">
-                <Text style={{ fontFamily: fonts.displayBold, fontSize: 15, color: areaColor(s.area.area) }}>{s.area.camp}</Text>
-                <Text style={{ fontFamily: fonts.inter, fontSize: 10, color: ng.faint }}>{AREA_META[s.area.area].short}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
-      </Pressable>
-
-      {missed.length && !doneTonight ? (
-        <View className="flex-row gap-2.5 rounded-2xl border border-ng-amber-line bg-[#2A2410] p-3">
-          <Text className="flex-1 font-inter text-[13px] text-ng-ink">
-            <Text className="font-inter-semibold text-ng-amber">{missed.join(' and ')} missed last night.</Text> Don't miss twice: tonight the hard-day version is enough.
-          </Text>
-        </View>
-      ) : null}
-
-      <SectionTitle>Tonight</SectionTitle>
-      <Pressable accessibilityRole="button" onPress={() => setCheckin(true)}>
-        <Card className="flex-row items-center gap-3">
-          <View className="h-3 w-3 rounded-full" style={{ backgroundColor: doneTonight ? ng.emerald : ng.lineStrong }} />
-          <View className="flex-1">
-            <Text className="font-display text-base text-ng-ink">{doneTonight ? 'Tonight is done' : 'Night check-in · 30 sec'}</Text>
-            <Muted className="text-xs">
-              {nightAreas.map((s) => `${areaName(s.area.area)} ${s.progress.counted}/${s.progress.need}`).join(' · ')}
-            </Muted>
-          </View>
-          <Text className="font-inter-semibold text-[13px] text-ng-emerald">{doneTonight ? 'Edit' : 'Open ›'}</Text>
-        </Card>
-      </Pressable>
-
-      <SectionTitle action="Sunday review ›" onAction={() => navigation.navigate('JourneyReview')}>
-        This week
-      </SectionTitle>
-      <View className="gap-2">
-        {weekAreas.map((s) => (
-          <WeekRow
-            key={s.area.area}
-            s={s}
-            taps={data.weeks.find((w) => w.area === s.area.area && w.week === week)?.taps ?? 0}
-            low={low?.area.area === s.area.area}
-            onOpen={() => navigation.navigate('JourneyArea', { area: s.area.area })}
-            onTap={(d) => void tap(s.area.area, d)}
-          />
-        ))}
-      </View>
-
-      {openMilestones.length ? (
-        <>
-          <SectionTitle>Up next</SectionTitle>
-          <View className="gap-2">
-            {openMilestones.map(({ m, s }) => (
-              <Pressable
-                key={m.id}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: false }}
-                onPress={() => {
-                  if (!db || waitOf(m)) return navigation.navigate('JourneyArea', { area: s.area.area });
-                  void setMilestoneDone(db, m.id, true).then(bump);
-                }}
-                className="flex-row items-center gap-3 rounded-2xl border border-ng-line bg-ng-card px-3.5 py-3"
-              >
-                <View className="h-5 w-5 rounded-md border-[1.5px]" style={{ borderColor: areaColor(s.area.area) }} />
-                <View className="flex-1">
-                  <Text className="font-inter text-[14px] text-ng-ink">{m.text}</Text>
-                  <Muted className="text-xs">
-                    {areaName(s.area.area)} · camp {m.level}
-                    {m.wait_json ? ' · waiting' : ''}
-                  </Muted>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      {toast ? (
-        <Pressable onPress={() => setToast(null)} className="rounded-2xl border border-ng-emerald-line bg-ng-emerald-soft p-3">
-          <Text className="font-inter text-[13px] text-ng-ink">{toast}</Text>
-        </Pressable>
-      ) : null}
-
-      <NightCheckinSheet
-        visible={checkin}
-        onClose={() => setCheckin(false)}
-        states={states}
-        nights={data.nights}
-        onSaved={setToast}
+      <Segmented<JourneyTab>
+        options={[
+          { value: 'today', label: 'Today' },
+          { value: 'progress', label: 'Progress' },
+        ]}
+        value={tab}
+        onChange={setTab}
       />
+
+      {tab === 'today' ? (
+        <>
+        {missed.length && !tonightCounts ? (
+          <View className="flex-row gap-2.5 rounded-2xl border border-ng-amber-line bg-[#2A2410] p-3">
+            <Text className="flex-1 font-inter text-[13px] text-ng-ink">
+              <Text className="font-inter-semibold text-ng-amber">{missed.join(' and ')} missed last night.</Text> Don't miss twice: tonight the basics are enough.
+            </Text>
+          </View>
+        ) : null}
+
+          <JourneyTodayCards journey={journey} />
+        </>
+      ) : (
+        <>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Journey level ${level.level}. See what gets you to the next level`} onPress={() => navigation.navigate('JourneyNext')}>
+          <Card className="gap-3.5">
+            <View className="flex-row items-baseline justify-between">
+              <Muted className="text-xs">{stageOf(level.level)} stage</Muted>
+              <Muted className="text-xs">
+                {level.toNext} camp{level.toNext === 1 ? '' : 's'} to Level {level.level + 1}
+              </Muted>
+            </View>
+            <CheckpointTrail level={level.level} toNext={level.toNext} firstDay={journey.firstDay} />
+            <View className="gap-1.5">
+              <View className="flex-row gap-[3px]">
+                {Array.from({ length: CAMPS_PER_LEVEL }, (_, i) => (
+                  <View key={i} className="h-1.5 flex-1 rounded-[3px]" style={{ backgroundColor: i < level.into ? ng.emerald : ng.line }} />
+                ))}
+              </View>
+              <Muted className="text-[11.5px]">
+                {level.into} of {CAMPS_PER_LEVEL} camps · any area's camp counts
+              </Muted>
+            </View>
+          </Card>
+        </Pressable>
+
+        {short.length ? (
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('JourneyReview')}>
+            <View className="flex-row items-center gap-2.5 rounded-2xl border border-ng-amber-line bg-[#2A2410] p-3">
+              <Text className="flex-1 font-inter text-[13px] text-ng-ink">
+                <Text className="font-inter-semibold text-ng-amber">Last week fell short for {short.map((x) => areaName(x.area.area)).join(', ')}.</Text> Was it a hard week? A hard week still counts.
+              </Text>
+              <Text className="font-inter-semibold text-[13px] text-ng-amber">Review ›</Text>
+            </View>
+          </Pressable>
+        ) : null}
+
+        <Card style={{ gap: 2, paddingBottom: 6 }}>
+          <Text className="font-display text-base text-ng-ink">Your 8 areas</Text>
+          <Muted className="text-[11.5px]">
+            Each camp is 2 weeks · {tonightCounts ? 'tonight counts ✓' : 'tick tonight under Today'} · tap an area for its mountain
+          </Muted>
+          {states.map((s, i) => (
+            <AreaRow
+              key={s.area.area}
+              s={s}
+              nights={data.nights}
+              weeks={data.weeks}
+              today={today}
+              night={night}
+              first={i === 0}
+              onPress={() => navigation.navigate('JourneyArea', { area: s.area.area })}
+            />
+          ))}
+        </Card>
+
+        </>
+      )}
+
       <LevelUpModal
         ups={data.unseen}
         level={level.level}
@@ -223,62 +193,42 @@ export function JourneyScreen() {
   );
 }
 
-function WeekRow({
-  s,
-  taps,
-  low,
-  onOpen,
-  onTap,
-}: {
-  s: AreaState;
-  taps: number;
-  low: boolean;
-  onOpen: () => void;
-  onTap: (delta: number) => void;
-}) {
-  const need = needOf(s.line);
-  const count = need.count ?? 0;
-  const color = areaColor(s.area.area);
-  // Self-care's week comes only from the night routine switch; Learning also ticks from course sessions but can be tapped.
-  const auto = s.area.area === 'selfcare';
+/** The journey line, kept short: the last checkpoint passed, where you are, and the next two. */
+function CheckpointTrail({ level, toNext, firstDay }: { level: number; toNext: number; firstDay: string }) {
+  const points = [
+    { label: level <= 1 ? 'Start' : `Level ${level - 1}`, sub: level <= 1 ? format(parseISO(firstDay), 'd MMM') : 'Passed', state: 'done' as const },
+    { label: `Level ${level}`, sub: "You're here", state: 'here' as const },
+    ...[1, 2]
+      .filter((n) => level + n <= CAMPS)
+      .map((n) => ({ label: `Level ${level + n}`, sub: `${toNext + (n - 1) * CAMPS_PER_LEVEL} camps`, state: n === 1 ? ('next' as const) : ('later' as const) })),
+  ];
+  const step = 100 / points.length;
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onOpen}
-      className="flex-row items-center gap-3 rounded-2xl border bg-ng-card px-3.5 py-3"
-      style={{ borderColor: low ? '#4A2A20' : ng.line }}
-    >
-      <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-      <View className="flex-1">
-        <Text className="font-inter text-[13.5px] text-ng-ink" numberOfLines={2}>
-          {s.lineText || '—'}
-        </Text>
-        <Muted className="text-[11.5px]">
-          {areaName(s.area.area)} · camp {s.area.camp} · {s.progress.counted}/{s.progress.need} weeks
-          {low ? ' · needs you' : ''}
-          {s.waiting ? ' · waiting' : ''}
-        </Muted>
+    <View>
+      <View className="absolute h-0.5" style={{ left: `${step / 2}%`, right: `${step / 2}%`, top: 12, backgroundColor: ng.lineStrong }} />
+      <View className="absolute h-1 rounded-full" style={{ left: `${step / 2}%`, width: `${step}%`, top: 11, backgroundColor: ng.emerald }} />
+      <View className="flex-row">
+        {points.map((p) => (
+          <View key={p.label} className="flex-1 items-center gap-1">
+            <View
+              className="h-[26px] w-[26px] items-center justify-center rounded-full"
+              style={{
+                backgroundColor: p.state === 'done' ? ng.emerald : ng.card,
+                borderWidth: p.state === 'here' ? 3 : p.state === 'done' ? 0 : 1.5,
+                borderColor: p.state === 'here' ? ng.emerald : ng.lineStrong,
+                borderStyle: p.state === 'later' ? 'dashed' : 'solid',
+              }}
+            >
+              {p.state === 'done' ? <Text style={{ color: ng.bg, fontSize: 13, fontFamily: fonts.interSemibold }}>✓</Text> : null}
+            </View>
+            <Text style={{ fontFamily: p.state === 'here' || p.state === 'done' ? fonts.interSemibold : fonts.inter, fontSize: 12.5, color: p.state === 'here' ? ng.emerald : p.state === 'later' ? ng.muted : ng.ink }}>
+              {p.label}
+            </Text>
+            <Text style={{ fontFamily: fonts.inter, fontSize: 11, color: ng.faint }}>{p.sub}</Text>
+          </View>
+        ))}
       </View>
-      {count ? (
-        <View className="flex-row gap-1">
-          {Array.from({ length: Math.min(count, 7) }, (_, i) => (
-            <View key={i} className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: i < taps ? color : ng.line }} />
-          ))}
-        </View>
-      ) : null}
-      {!auto ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`One more for ${areaName(s.area.area)}`}
-          onPress={() => onTap(1)}
-          onLongPress={() => onTap(-1)}
-          hitSlop={6}
-          className="h-8 w-8 items-center justify-center rounded-lg border border-ng-line"
-        >
-          <Text className="font-inter-semibold text-base text-ng-ink">+</Text>
-        </Pressable>
-      ) : null}
-    </Pressable>
+    </View>
   );
 }
 

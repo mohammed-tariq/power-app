@@ -20,6 +20,17 @@ export type ItemNeed = {
   /** Weekly areas: taps for a full week, and for a hard week. */
   count?: number;
   hardCount?: number;
+  /** Weekly areas: a line with several counted things (two different calls a week) counts each on its own. */
+  targets?: WeekTarget[];
+};
+
+/** One counted thing in a weekly line, with its own + on the Journey home. */
+export type WeekTarget = {
+  key: string;
+  label: string;
+  count: number;
+  /** Needed in a hard week; 0 = can be skipped that week. */
+  hard: number;
 };
 
 /** A milestone that can't be done yet: a date to wait for, or someone else (the doctor) to say yes. */
@@ -75,6 +86,10 @@ export type JourneyWeekRow = {
   week: string;
   taps: number;
   status: WeekStatus | null;
+  /** Taps per target key, for lines with several targets (JSON). */
+  target_taps: string | null;
+  /** Taps per day of the week, yyyy-MM-dd → count (JSON), for the day strip. */
+  day_taps: string | null;
   updated_at: number;
 };
 

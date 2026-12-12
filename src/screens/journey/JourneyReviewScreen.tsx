@@ -8,7 +8,7 @@ import { StackHeader } from '../../components/ui/kit';
 import { useDatabase } from '../../context/DatabaseContext';
 import { setWeekStatus } from '../../db/journeyRepos';
 import { areaColor, areaName } from '../../journey/areas';
-import { dayKey, needOf, weekKey } from '../../journey/engine';
+import { dayKey, needOf, targetTaps, weekFill, weekKey, weekTargets } from '../../journey/engine';
 import { useJourney } from '../../journey/useJourney';
 import type { AreaKey, WeekStatus } from '../../journey/types';
 import { ng } from '../../theme/nightGarden';
@@ -44,10 +44,9 @@ export function JourneyReviewScreen() {
     const pre: Partial<Record<AreaKey, WeekStatus>> = {};
     for (const s of weekAreas) {
       const row = journey.data.weeks.find((w) => w.area === s.area.area && w.week === week);
-      const need = needOf(s.line);
+      const fill = weekFill(row, needOf(s.line));
       if (row?.status) pre[s.area.area] = row.status;
-      else if (row && need.count && row.taps >= need.count) pre[s.area.area] = 'kept';
-      else if (row && row.taps >= Math.max(1, need.hardCount ?? 1)) pre[s.area.area] = 'hard';
+      else if (fill) pre[s.area.area] = fill;
     }
     setAnswers(pre);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,7 +69,10 @@ export function JourneyReviewScreen() {
       <Muted>Taps from the week are filled in. A hard week still counts toward your camp.</Muted>
       {weekAreas.map((s) => {
         const row = journey.data.weeks.find((w) => w.area === s.area.area && w.week === week);
-        const need = needOf(s.line);
+        const targets = weekTargets(needOf(s.line));
+        const taps = targetTaps(row);
+        const done = targets.reduce((n, t) => n + Math.min(taps[t.key] ?? 0, t.count), 0);
+        const of = targets.reduce((n, t) => n + t.count, 0);
         const v = answers[s.area.area];
         return (
           <Card key={s.area.area} className="gap-2 p-4">
@@ -79,10 +81,17 @@ export function JourneyReviewScreen() {
                 {areaName(s.area.area)} · camp {s.area.camp}
               </Text>
               <Muted className="text-xs">
-                {need.count ? `${Math.min(row?.taps ?? 0, need.count)}/${need.count}` : row?.taps ?? 0} done
+                {of ? `${done}/${of}` : 0} done
               </Muted>
             </View>
             <Text className="font-inter text-[14px] text-ng-ink">{s.lineText}</Text>
+            {targets.length > 1
+              ? targets.map((t) => (
+                  <Muted key={t.key} className="text-xs">
+                    {t.label}: {Math.min(taps[t.key] ?? 0, t.count)}/{t.count}
+                  </Muted>
+                ))
+              : null}
             {s.line?.hard ? <Muted className="text-xs">Hard week: {s.line.hard}</Muted> : null}
             <View className="flex-row gap-1.5">
               {CHOICES.map((c) => (

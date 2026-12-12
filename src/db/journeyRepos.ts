@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { addDays, format, subDays } from 'date-fns';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { areaState, dayKey } from '../journey/engine';
+import { areaState, dayKey, parseJson } from '../journey/engine';
 import type {
   AreaKey,
   JourneyAreaRow,
@@ -67,6 +67,41 @@ export async function raiseWeekTaps(db: SQLiteDatabase, area: AreaKey, week: str
      WHERE excluded.taps > journey_weeks.taps`,
     [area, week, taps, Date.now()],
   );
+}
+
+async function writeTargetTaps(
+  db: SQLiteDatabase,
+  area: AreaKey,
+  week: string,
+  key: string,
+  next: (current: number) => number,
+): Promise<void> {
+  const row = await db.getFirstAsync<{ target_taps: string | null }>('SELECT target_taps FROM journey_weeks WHERE area = ? AND week = ?', [area, week]);
+  const taps = parseJson<Record<string, number>>(row?.target_taps) ?? {};
+  const value = Math.max(0, next(taps[key] ?? 0));
+  if (value === (taps[key] ?? 0) && row) return;
+  taps[key] = value;
+  await db.runAsync(
+    `INSERT INTO journey_weeks (area, week, taps, status, target_taps, updated_at) VALUES (?, ?, 0, NULL, ?, ?)
+     ON CONFLICT(area, week) DO UPDATE SET target_taps = excluded.target_taps, updated_at = excluded.updated_at`,
+    [area, week, JSON.stringify(taps), Date.now()],
+  );
+}
+
+/** One more (or one fewer) for one target of a weekly line ('' is the line's single counter), noted on `day` for the day strip. */
+export async function addTargetTap(db: SQLiteDatabase, area: AreaKey, week: string, key: string, delta: number, day: string): Promise<void> {
+  if (!key) await addWeekTap(db, area, week, delta);
+  else await writeTargetTaps(db, area, week, key, (n) => n + delta);
+  const row = await db.getFirstAsync<{ day_taps: string | null }>('SELECT day_taps FROM journey_weeks WHERE area = ? AND week = ?', [area, week]);
+  const days = parseJson<Record<string, number>>(row?.day_taps) ?? {};
+  days[day] = Math.max(0, (days[day] ?? 0) + delta);
+  await db.runAsync('UPDATE journey_weeks SET day_taps = ?, updated_at = ? WHERE area = ? AND week = ?', [JSON.stringify(days), Date.now(), area, week]);
+}
+
+/** A target's taps from elsewhere in the app (Learning's course sessions), never lower than what was tapped by hand. */
+export async function raiseTargetTaps(db: SQLiteDatabase, area: AreaKey, week: string, key: string, taps: number): Promise<void> {
+  if (!key) return raiseWeekTaps(db, area, week, taps);
+  await writeTargetTaps(db, area, week, key, (n) => Math.max(n, taps));
 }
 
 /** Exact taps for areas fed only by the night check-in (Self-care's routine nights). */

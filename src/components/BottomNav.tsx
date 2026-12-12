@@ -14,13 +14,6 @@ const HomeIcon = ({ color }: IconProps) => (
   </Svg>
 );
 
-const PlanIcon = ({ color }: IconProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-    <Rect x={4} y={4} width={16} height={16} rx={4} />
-    <Path d="M8.5 12l2.5 2.5 4.5-5" />
-  </Svg>
-);
-
 const MoonIcon = ({ color }: IconProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round">
     <Path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
@@ -51,13 +44,12 @@ const SparkleIcon = ({ color }: IconProps) => (
 /** Per-route look. `Ask` is the raised centre button; Deen lights up amber. */
 const ITEMS: Record<string, { label: string; Icon: React.ComponentType<IconProps>; active: string }> = {
   Home: { label: 'Today', Icon: HomeIcon, active: ng.emerald },
-  GoalsTasks: { label: 'Plan', Icon: PlanIcon, active: ng.emerald },
   Journey: { label: 'Journey', Icon: MountainIcon, active: ng.emerald },
   Spiritual: { label: 'Deen', Icon: MoonIcon, active: ng.amber },
   Money: { label: 'Money', Icon: WalletIcon, active: ng.emerald },
 };
 
-/** Bottom navigation: Today · Plan · Journey · Ask AI · Deen · Money. */
+/** Bottom navigation: Today · Deen · Ask AI · Journey · Money. Routes without an item (Plan) stay off the bar. */
 export function BottomNav({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const [keyboard, setKeyboard] = useState(false);
@@ -88,7 +80,6 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
         borderTopWidth: 1,
         borderTopColor: ng.navLine,
         flexDirection: 'row',
-        justifyContent: 'space-around',
         alignItems: 'flex-start',
       }}
     >
@@ -111,6 +102,7 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
                 width: 58,
                 height: 58,
                 marginTop: -26,
+                marginHorizontal: 4,
                 borderRadius: 29,
                 backgroundColor: ng.emerald,
                 alignItems: 'center',
@@ -138,15 +130,16 @@ export function BottomNav({ state, navigation }: BottomTabBarProps) {
             onPress={onPress}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
-            style={{ minWidth: 52, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <item.Icon color={color} />
             <Text
               style={{
                 color,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontFamily: focused ? fonts.interSemibold : fonts.inter,
               }}
+              numberOfLines={1}
             >
               {item.label}
             </Text>

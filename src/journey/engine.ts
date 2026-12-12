@@ -10,12 +10,13 @@ import type {
   JourneyNightRow,
   JourneyWeekRow,
   Season,
+  WeekTarget,
 } from './types';
 
 /**
  * Journey rules, kept pure so they're easy to reason about:
- * - Night areas: camps 1–5 need 20 counted nights in the last 30; camps 6–15 need 23 in the last 28.
- * - Week areas: camps 1–5 need 3 kept weeks of the last 4; camps 6–15 need 4 of the last 5.
+ * - Every camp is two weeks. Night areas need 10 counted nights in the last 14.
+ * - Week areas need both of the last 2 closed weeks kept (hard weeks count).
  * - Only nights and weeks since the camp began count, and every milestone of the camp must be done.
  * - Camps never go down. Every 8 camps climbed across all areas is one Journey Level.
  */
@@ -29,9 +30,8 @@ export const nightKey = (d: Date) => dayKey(d.getHours() < 4 ? subDays(d, 1) : d
 /** Monday of the week holding `day`. */
 export const weekKey = (day: string) => dayKey(startOfWeek(parseISO(day), { weekStartsOn: 1 }));
 
-export function gateFor(camp: number, cadence: Cadence): { window: number; need: number } {
-  if (cadence === 'night') return camp <= 5 ? { window: 30, need: 20 } : { window: 28, need: 23 };
-  return camp <= 5 ? { window: 4, need: 3 } : { window: 5, need: 4 };
+export function gateFor(_camp: number, cadence: Cadence): { window: number; need: number } {
+  return cadence === 'night' ? { window: 14, need: 10 } : { window: 2, need: 2 };
 }
 
 export function parseJson<T>(raw: string | null | undefined): T | null {
@@ -126,11 +126,33 @@ export function seasonOn(area: Pick<JourneyAreaRow, 'config_json'>, day: string)
 
 export const isCounted = (n: Pick<JourneyNightRow, 'status'>) => n.status === 'full' || n.status === 'hard';
 
+/** The counted things in a weekly line: its own targets, or one unnamed target (key '') from count/hardCount. */
+export function weekTargets(need: ItemNeed): WeekTarget[] {
+  if (need.targets?.length) return need.targets;
+  return need.count ? [{ key: '', label: '', count: need.count, hard: need.hardCount ?? need.count }] : [];
+}
+
+/** Taps per target key this week; the unnamed target ('') uses the plain taps column. */
+export function targetTaps(w: Pick<JourneyWeekRow, 'taps' | 'target_taps'> | undefined): Record<string, number> {
+  return { ...(parseJson<Record<string, number>>(w?.target_taps) ?? {}), '': w?.taps ?? 0 };
+}
+
+/** What a week's taps add up to: kept when every target is met, hard when every hard minimum is, else null. */
+export function weekFill(w: JourneyWeekRow | undefined, need: ItemNeed): 'kept' | 'hard' | null {
+  const targets = weekTargets(need);
+  if (!w || !targets.length) return null;
+  const t = targetTaps(w);
+  const got = (x: WeekTarget) => t[x.key] ?? 0;
+  if (targets.every((x) => got(x) >= x.count)) return 'kept';
+  if (targets.every((x) => got(x) >= x.hard) && targets.some((x) => got(x) > 0)) return 'hard';
+  return null;
+}
+
 /** A week counts once it's closed: by its Sunday-review answer, or by its taps if never reviewed. */
 export function weekCounts(w: JourneyWeekRow | undefined, need: ItemNeed): boolean {
   if (!w) return false;
   if (w.status) return w.status === 'kept' || w.status === 'hard';
-  return w.taps >= Math.max(1, need.hardCount ?? need.count ?? 1);
+  return weekFill(w, need) !== null;
 }
 
 export type Progress = {

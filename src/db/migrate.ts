@@ -596,6 +596,13 @@ async function ensureJourneyTables(db: SQLiteDatabase): Promise<void> {
       seen INTEGER NOT NULL DEFAULT 0
     );
   `);
+  for (const col of ['target_taps', 'day_taps']) {
+    try {
+      await db.execAsync(`ALTER TABLE journey_weeks ADD COLUMN ${col} TEXT;`);
+    } catch {
+      /* column already present */
+    }
+  }
 }
 
 /** Courses are tracked as ongoing / upcoming / completed, with optional dates on the course and each module. */

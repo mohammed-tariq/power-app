@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { useDatabase } from '../context/DatabaseContext';
-import { evaluateJourney, getJourney, getJourneyStart, raiseWeekTaps, type JourneyData } from '../db/journeyRepos';
+import { evaluateJourney, getJourney, getJourneyStart, raiseTargetTaps, type JourneyData } from '../db/journeyRepos';
 import { courseSessionsInWeek } from './autoTicks';
 import { areaState, dayKey, journeyLevel, weekKey, type AreaState } from './engine';
+
+/** Learning's target that course sessions fill in. */
+const COURSE_TARGET = 'upskill';
 
 /** The planned first day, matching the ladders loaded into your account. */
 const DEFAULT_START = '2027-01-01';
@@ -38,7 +41,7 @@ export function useJourney() {
       // Extras (course sessions, climbing) never stop the screen from showing your journey.
       try {
         const sessions = await courseSessionsInWeek(db, week);
-        if (sessions > 0) await raiseWeekTaps(db, 'learning', week, sessions);
+        if (sessions > 0) await raiseTargetTaps(db, 'learning', week, COURSE_TARGET, sessions);
       } catch (e) {
         console.warn('[journey] course sessions', e);
       }
