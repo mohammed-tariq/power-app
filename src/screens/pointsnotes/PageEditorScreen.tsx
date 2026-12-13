@@ -20,7 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SimplePrompt } from '../../components/SimplePrompt';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useTheme } from '../../context/ThemeContext';
-import { getNoteNode, migrateBlocksToBodyIfNeeded, updateNoteNode } from '../../db/repos';
+import { deleteNoteNode, getNoteNode, migrateBlocksToBodyIfNeeded, updateNoteNode } from '../../db/repos';
 import type { PointsNotesStackParamList } from '../../navigation/RootNavigator';
 
 type R = RouteProp<PointsNotesStackParamList, 'PageEditor'>;
@@ -51,13 +51,13 @@ export function PageEditorScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const route = useRoute<R>();
-  const { pageId } = route.params;
+  const { pageId, quick } = route.params;
   const { db, ready, revision, bump } = useDatabase();
   const { isDark } = useTheme();
   const { height: winH } = useWindowDimensions();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [mode, setMode] = useState<Mode>('preview');
+  const [mode, setMode] = useState<Mode>(quick ? 'edit' : 'preview');
   const [titlePrompt, setTitlePrompt] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   /** Latest caret/selection from the editor — updated on every onSelectionChange. */
@@ -76,6 +76,8 @@ export function PageEditorScreen() {
     if (node) {
       setTitle(node.title);
       setBody(node.body_markdown ?? '');
+      // An empty page opens ready to type.
+      if (!node.body_markdown?.trim()) setMode('edit');
     }
     setHydrated(true);
   }, [db, pageId]);
@@ -103,6 +105,16 @@ export function PageEditorScreen() {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
   }, [body, db, persistBody, hydrated]);
+
+  // A quick note left empty isn't kept.
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+  useEffect(
+    () => () => {
+      if (quick && db && !bodyRef.current.trim()) void deleteNoteNode(db, pageId).then(bump);
+    },
+    [quick, db, pageId, bump],
+  );
 
   const saveTitle = async (next: string) => {
     setTitlePrompt(false);
@@ -181,9 +193,9 @@ export function PageEditorScreen() {
       behavior="padding"
       style={{ paddingTop: insets.top + 8 }}
     >
-      <View className="flex-row items-center gap-2 px-2 pb-2">
-        <Pressable onPress={() => navigation.goBack()} className="p-2" hitSlop={8}>
-          <Ionicons name="chevron-back" size={28} color={isDark ? '#ECF2EE' : '#ECF2EE'} />
+      <View className="flex-row items-center gap-3 px-5 pb-2">
+        <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} className="h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card">
+          <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
         </Pressable>
         <Pressable onPress={() => setTitlePrompt(true)} className="min-w-0 flex-1">
           <Text className={`text-xl font-semibold ${isDark ? 'text-dink' : 'text-ink'}`} numberOfLines={2}>

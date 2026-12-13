@@ -115,7 +115,9 @@ export function SavingsGoalScreen() {
 
       <Card tone="prayer" style={{ alignItems: 'center' }}>
         <ProgressRing size={148} stroke={12} value={p.pct} color={p.state === 'behind' ? '#F08A5D' : ng.emerald}>
-          <Text className="font-display-bold text-[30px] text-ng-ink">{Math.round(p.pct * 100)}%</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit className="px-3 font-display-bold text-[26px] text-ng-ink">
+            {formatMoney(goal.saved, false)}
+          </Text>
           <Muted className="text-xs">saved</Muted>
         </ProgressRing>
         <Text className="font-display text-xl text-ng-ink">

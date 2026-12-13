@@ -135,8 +135,13 @@ export function DeenScreen() {
   const allFive = prayedOn(today) === 5;
   const fullDayStreak = consecutiveDays((d) => prayedOn(d) === 5, new Date(now));
 
+  /** A prayer whose window is open now and isn't logged: it comes first, so no late card covers it. */
+  const openNow = days
+    ? FARD_ORDER.find((p) => !todayLogs[p.key] && days.today.times[p.key] <= now && prayerWindowEnd(p.key, days.today, days.tomorrow) > now)
+    : undefined;
   /** Earliest prayer today whose window has closed without a log (Isha closes tomorrow). */
-  const missed = days ? FARD_ORDER.find((p) => !todayLogs[p.key] && prayerWindowEnd(p.key, days.today, days.tomorrow) < now) : undefined;
+  const missed =
+    days && !openNow ? FARD_ORDER.find((p) => !todayLogs[p.key] && prayerWindowEnd(p.key, days.today, days.tomorrow) < now) : undefined;
 
   const qadhaOwed = logs.filter((l) => l.status === 'missed').sort((a, b) => (a.day < b.day ? 1 : -1));
 
@@ -362,9 +367,11 @@ export function DeenScreen() {
                   </Text>
                 </View>
                 <Muted className="text-xs">
-                  in {formatCountdown((now < days.today.times.fajr ? days.today.times.fajr : days.tomorrow.times.fajr) - now)} · set your
-                  alarm before you sleep
+                  in {formatCountdown((now < days.today.times.fajr ? days.today.times.fajr : days.tomorrow.times.fajr) - now)}
                 </Muted>
+                <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Notifications')} hitSlop={6} className="pt-1">
+                  <Text className="font-inter-semibold text-[12.5px] text-ng-amber">Fajr wake-up alarm ›</Text>
+                </Pressable>
               </Card>
             ) : null}
           </>
@@ -454,7 +461,7 @@ function MonthGrid({
   const total = endOfMonth(now).getDate();
   const todayN = now.getDate();
   const gap = 5;
-  const cell = width ? (width - gap * 9) / 10 : 0;
+  const cell = width ? Math.floor((width - gap * 9) / 10) : 0;
 
   const monthKey = format(now, 'yyyy-MM');
   // Count from the 1st, from the first logged day if that's this month, or from today if nothing is logged yet.
@@ -463,7 +470,6 @@ function MonthGrid({
   let prayed = 0;
   for (let d = startN; d <= todayN; d += 1) prayed += prayedOn(dayKey(addDays(first, d - 1)));
   const possible = Math.max(0, todayN - startN) * 5 + dueToday;
-  const pct = possible ? Math.round((prayed / possible) * 100) : 0;
 
   return (
     <Card accessibilityLabel="This month" style={{ gap: 12, padding: 16 }}>
@@ -472,7 +478,7 @@ function MonthGrid({
           {format(now, 'MMMM')} prayers
         </Text>
         <Text className="font-inter text-[13px] text-ng-emerald">
-          {prayed} of {possible} · {pct}%
+          {prayed} of {possible}
         </Text>
       </View>
       <View className="flex-row flex-wrap" style={{ gap }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>

@@ -8,7 +8,8 @@ import { MOOD_REF_POOLS, MOODS, type MoodId } from '../data/spiritualMoods';
 /** Arabic + English (Asad) ayah for the Today card, picked for today's mood when one is set. */
 
 const MOOD_KEY = '@power_app_mood_today';
-const TOTAL_AYAHS = 6236;
+/** Without a mood: the hand-picked verses from every mood, not any of the 6,236 (some are hard without context). */
+const ALL_REFS = [...new Set(Object.values(MOOD_REF_POOLS).flatMap((p) => p.map((r) => r.quranRef)))];
 
 export type DailyVerse = {
   arabic: string;
@@ -55,10 +56,11 @@ export function moodLabel(mood: MoodId): string {
 
 type EditionRow = { text: string; numberInSurah: number; surah: { englishName: string; number: number } };
 
-export async function loadDailyVerse(db: SQLiteDatabase | null, mood: MoodId | null): Promise<DailyVerse> {
+/** Today's verse; `fresh` picks another at random and keeps it for the rest of the day. */
+export async function loadDailyVerse(db: SQLiteDatabase | null, mood: MoodId | null, fresh = false): Promise<DailyVerse> {
   const day = todayKey();
   const cacheKey = `daily_verse_${day}_${mood ?? 'none'}`;
-  if (db) {
+  if (db && !fresh) {
     const raw = await getCache(db, cacheKey);
     if (raw) {
       try {
@@ -69,10 +71,10 @@ export async function loadDailyVerse(db: SQLiteDatabase | null, mood: MoodId | n
     }
   }
 
-  // Same verse all day: seeded by date (+ mood).
-  const ref = mood
-    ? MOOD_REF_POOLS[mood][hash(day + mood) % MOOD_REF_POOLS[mood].length]!.quranRef
-    : String((hash(day) % TOTAL_AYAHS) + 1);
+  // Same verse all day: seeded by date (+ mood), unless asked for a fresh one.
+  const seed = fresh ? Math.floor(Math.random() * 1e9) : hash(day + (mood ?? ''));
+  const pool = mood ? MOOD_REF_POOLS[mood].map((r) => r.quranRef) : ALL_REFS;
+  const ref = pool[seed % pool.length]!;
 
   try {
     const res = await fetch(`https://api.alquran.cloud/v1/ayah/${ref}/editions/quran-uthmani,en.asad`);
@@ -82,7 +84,8 @@ export async function loadDailyVerse(db: SQLiteDatabase | null, mood: MoodId | n
     if (!ar?.text || !en?.text) throw new Error('ayah shape');
     const verse: DailyVerse = {
       arabic: ar.text,
-      english: en.text,
+      // Asad's translation can open mid-sentence with a dash.
+      english: en.text.replace(/^[\s\-–—]+/, ''),
       ref: `${en.surah.englishName} ${en.surah.number}:${en.numberInSurah}`,
       mood,
     };

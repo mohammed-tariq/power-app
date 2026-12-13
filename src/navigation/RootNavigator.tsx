@@ -16,7 +16,6 @@ import { HadithReaderScreen } from '../screens/hadith/HadithReaderScreen';
 import { HadithDetailScreen } from '../screens/hadith/HadithDetailScreen';
 import { HadithSearchScreen } from '../screens/hadith/HadithSearchScreen';
 import { HadithSavedScreen } from '../screens/hadith/HadithSavedScreen';
-import { TrophiesScreen } from '../screens/quit/TrophiesScreen';
 import { ReviewScreen } from '../screens/review/ReviewScreen';
 import { AccountScreen } from '../screens/account/AccountScreen';
 import type { CollectionId } from '../services/hadith';
@@ -54,7 +53,8 @@ import { JourneyReviewScreen } from '../screens/journey/JourneyReviewScreen';
 import type { AreaKey } from '../journey/types';
 
 export type GoalsTasksStackParamList = {
-  Focus: undefined;
+  /** `tab` opens Plan on Tasks, Habits or Goals. */
+  Focus: { tab?: 'Tasks' | 'Habits' | 'Goals' } | undefined;
   TaskDetail: { taskId: string };
   TaskEdit: { taskId?: string };
   GoalDetail: { goalId: string };
@@ -64,7 +64,8 @@ export type GoalsTasksStackParamList = {
 export type PointsNotesStackParamList = {
   PointsNotesHome: undefined;
   NotesBrowse: { parentId: string; title: string };
-  PageEditor: { pageId: string };
+  /** `quick`: a new note from Today, opened ready to type and dropped if left empty. */
+  PageEditor: { pageId: string; quick?: boolean };
 };
 
 /** Tabs: Today (Home) · Deen (Spiritual) · Ask AI · Journey · Money. Plan (GoalsTasks) is a tab route kept off the bar, opened from Today and More. */
@@ -72,7 +73,8 @@ export type MainTabParamList = {
   Home: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
   Journey: undefined;
-  Ask: undefined;
+  /** `ask` opens a new chat and sends it (e.g. "Explain this verse"); `at` makes each tap a new ask. */
+  Ask: { ask?: { text: string; at: number } } | undefined;
   Spiritual: undefined;
   Money: undefined;
 };
@@ -92,7 +94,6 @@ export type RootStackParamList = {
   HadithDetail: { collection: CollectionId; number: number };
   HadithSearch: undefined;
   HadithSaved: undefined;
-  Trophies: undefined;
   Review: undefined;
   Account: undefined;
   Streaks: undefined;
@@ -114,7 +115,8 @@ export type RootStackParamList = {
   NetWorth: undefined;
   JourneyArea: { area: AreaKey };
   JourneyNext: undefined;
-  JourneyReview: undefined;
+  /** `week` (a Monday) to review; otherwise the week due for review. */
+  JourneyReview: { week?: string } | undefined;
 };
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -211,7 +213,6 @@ export function RootNavigation() {
       <RootStack.Screen name="HadithDetail" component={HadithDetailScreen} />
       <RootStack.Screen name="HadithSearch" component={HadithSearchScreen} />
       <RootStack.Screen name="HadithSaved" component={HadithSavedScreen} />
-      <RootStack.Screen name="Trophies" component={TrophiesScreen} />
       <RootStack.Screen name="Review" component={ReviewScreen} />
       <RootStack.Screen name="Account" component={AccountScreen} />
       <RootStack.Screen name="Streaks" component={HabitsScreen} />

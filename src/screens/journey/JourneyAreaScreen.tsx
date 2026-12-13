@@ -58,7 +58,7 @@ export function JourneyAreaScreen({ route }: Props) {
         {st.line?.hard ? <Muted className="text-xs">Hard {unit === 'nights' ? 'day' : 'week'}: {st.line.hard}</Muted> : null}
         <View className="flex-row justify-between">
           <Muted className="text-xs">
-            {st.progress.counted} of {st.progress.need} {unit} counted (last {st.progress.window})
+            {st.progress.counted} of {st.progress.need} {unit} kept
           </Muted>
           <Muted className="text-xs">{st.gateMet ? 'Done' : `${st.left} to go`}</Muted>
         </View>
@@ -109,6 +109,9 @@ export function JourneyAreaScreen({ route }: Props) {
       <Pressable onPress={() => setShowAll((v) => !v)} className="items-center py-1">
         <Text className="font-inter-semibold text-[13px] text-ng-emerald">{showAll ? 'Hide the full ladder' : 'See all 15 camps'}</Text>
       </Pressable>
+      {showAll ? (
+        <Muted className="text-xs">◇ a task to do once (tap to tick) · a line starting with + adds to the camp before</Muted>
+      ) : null}
       {showAll
         ? Array.from({ length: CAMPS }, (_, i) => i + 1).map((lvl) => {
             const at = items.filter((it) => it.level === lvl);

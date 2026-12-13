@@ -5,25 +5,24 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { addDays, differenceInCalendarDays, endOfDay, format, isToday, isTomorrow, startOfWeek } from 'date-fns';
+import { addDays, differenceInCalendarDays, endOfDay, format, isToday, isTomorrow } from 'date-fns';
 
 import {
   BeadsIcon,
   CheckIcon,
-  ChevronRightIcon,
   NoteIcon,
   TimerIcon,
   WalletIcon,
 } from '../../components/icons';
-import { Button, Card, Eyebrow, Muted, ProgressBar, ProgressRing, Screen, SectionTitle } from '../../components/ui';
+import { Button, Card, Eyebrow, Muted, Screen, SectionTitle } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useExpenseQuickAdd } from '../../context/ExpenseQuickAddContext';
 import { clearFardPrayer, getFardPrayersInRange, upsertFardPrayer } from '../../db/prayerRepos';
-import { getHabitLogs, getHabits, getTasks, setTaskCompleted, updateTask } from '../../db/repos';
+import { getHabitLogs, getHabits, getTasks, insertNoteNode, setTaskCompleted, updateTask } from '../../db/repos';
 import type { FardPrayerKey, FardPrayerLogRow, HabitLogRow, HabitRow, TaskRow } from '../../db/types';
 import type { MainTabParamList, RootStackParamList } from '../../navigation/RootNavigator';
 import { getReflections, upsertReflection } from '../../db/routineRepos';
-import { getTodayMood, loadDailyVerse, moodLabel, type DailyVerse } from '../../services/dailyVerse';
+import { loadDailyVerse, type DailyVerse } from '../../services/dailyVerse';
 import {
   FARD_ORDER,
   duePrayers,
@@ -41,7 +40,8 @@ import { fajrOnTimeStreak, habitStreakDays } from '../../utils/streaks';
 import { isTaskDoneToday, isTaskOpenOrDoneToday, isTaskOverdue, pickTopHomeTasks } from '../../utils/taskExpiry';
 import { describeRepeat, taskRepeat } from '../../utils/taskRepeat';
 import { AddTaskSheet } from '../plan/AddTaskSheet';
-import { JourneyMountainCard } from '../journey/JourneyToday';
+import { StandingCard } from '../journey/StandingCard';
+import { DailyQuoteCard } from './DailyQuoteCard';
 import { StreakTicker } from '../../components/StreakTicker';
 
 type Nav = CompositeNavigationProp<
@@ -62,7 +62,7 @@ const MOOD_FACES: { v: number; label: string; icon: React.ComponentProps<typeof 
 
 type HabitWithStreak = { habit: HabitRow; logs: HabitLogRow[]; streak: number };
 
-/** v2 Today: next prayer, daily score, top 3 tasks, streaks, quick actions, verse for your mood. */
+/** v2 Today: next prayer, where you stand, top 3 tasks, streaks, quick actions, verse for your mood. */
 export function TodayScreen() {
   const navigation = useNavigation<Nav>();
   const { db, ready, revision, bump } = useDatabase();
@@ -106,11 +106,25 @@ export function TodayScreen() {
   /** Prayer times + verse; both are cached per day in SQLite, so refocusing is cheap. */
   const loadRemote = useCallback(async () => {
     if (!db) return;
-    const [days, mood] = await Promise.all([loadPrayerDays(db), getTodayMood()]);
+    // Today's verse is the same for everyone that day; a mood picked in Deen stays in Deen.
+    const days = await loadPrayerDays(db);
     setPrayerDays(days);
     setPrayerLoadFailed(!days);
-    setVerse(await loadDailyVerse(db, mood));
+    setVerse(await loadDailyVerse(db, null));
   }, [db]);
+
+  /** A new note named for now, opened ready to type (no title to fill in first). */
+  const quickNote = async () => {
+    if (!db) return;
+    const row = await insertNoteNode(db, { parent_id: null, type: 'page', title: format(new Date(), "d MMM, h:mm a") });
+    navigation.navigate('PointsNotes', { screen: 'PageEditor', params: { pageId: row.id, quick: true } });
+  };
+
+  /** Another verse at random; it stays for the rest of the day. */
+  const newVerse = async () => {
+    if (!db) return;
+    setVerse(await loadDailyVerse(db, null, true));
+  };
 
   useEffect(() => {
     if (ready && db) void loadLocal();
@@ -191,35 +205,7 @@ export function TodayScreen() {
     bump();
   };
 
-  // Daily score: prayers 40 · habits 30 · tasks 20 · reflection 10.
-  const prayedCount = FARD_ORDER.filter((p) => isPrayed(todayLogs[p.key])).length;
-  const streakHabits = habits.filter((h) => h.habit.mode === 'streak');
-  const habitsDone = streakHabits.filter((h) => h.logs.some((l) => l.day === today && l.completed)).length;
-  const tasksDone = tasks.filter(isTaskDoneToday).length;
-  const parts = [
-    { label: 'Prayers', v: prayedCount * 8, max: 40 },
-    { label: 'Habits', v: streakHabits.length ? Math.round((habitsDone / streakHabits.length) * 30) : 0, max: 30 },
-    { label: 'Tasks', v: tasks.length ? Math.round((tasksDone / tasks.length) * 20) : 0, max: 20 },
-    { label: 'Reflection', v: todayMood != null ? 10 : 0, max: 10 },
-  ];
-  const score = parts.reduce((s, p) => s + p.v, 0);
-
   const fajrStreak = fajrOnTimeStreak(prayerLogs, new Date(now));
-
-  // Week so far (Mon–today).
-  const weekStart = dayKey(startOfWeek(new Date(now), { weekStartsOn: 1 }));
-  // Count from Monday, or from the first day anything was logged if that's later (new users).
-  const firstLogged = prayerLogs.reduce<string | null>((m, l) => (m == null || l.day < m ? l.day : m), null);
-  const countFrom = firstLogged && firstLogged > weekStart ? firstLogged : weekStart;
-  const daysBeforeToday = Math.round(
-    (new Date(today).getTime() - new Date(countFrom).getTime()) / 86_400_000,
-  );
-  // Today's ticks count once that prayer's time has come, the same as the weekly review.
-  const weekPrayed = prayerLogs.filter(
-    (l) => l.day >= countFrom && l.day <= today && isPrayed(l) && (l.day < today || due.includes(l.prayer as FardPrayerKey)),
-  ).length;
-  const weekPossible = daysBeforeToday * 5 + due.length;
-  const streaksAlive = habits.filter((h) => h.streak > 0).length + (fajrStreak > 0 ? 1 : 0);
 
   const hijri = formatHijri(prayerDays?.today.hijri ?? null);
   const initials = initialsOf(name);
@@ -328,29 +314,8 @@ export function TodayScreen() {
         ) : null}
       </Card>
 
-      <JourneyMountainCard />
-
-      {/* Daily score */}
-      <Card accessibilityLabel="Daily score" className="flex-row items-center" style={{ gap: 18 }}>
-        <ProgressRing value={score / 100}>
-          <Text className="font-display-bold text-2xl text-ng-ink">{score}</Text>
-          <Text className="font-inter text-[10px] text-ng-muted">of 100</Text>
-        </ProgressRing>
-        <View className="flex-1 gap-2">
-          <Text className="font-inter-semibold text-sm text-ng-ink">Daily score</Text>
-          {parts.map((p) => (
-            <View key={p.label} className="gap-[3px]">
-              <View className="flex-row justify-between">
-                <Text className="font-inter text-[11px] text-ng-muted">{p.label}</Text>
-                <Text className="font-inter text-[11px] text-ng-muted">
-                  {p.v}/{p.max}
-                </Text>
-              </View>
-              <ProgressBar value={p.v / p.max} />
-            </View>
-          ))}
-        </View>
-      </Card>
+      <StandingCard />
+      <DailyQuoteCard />
 
       {/* Top 3 */}
       <View className="gap-2.5" accessibilityLabel="Top tasks">
@@ -409,7 +374,7 @@ export function TodayScreen() {
         <QuickAction label="Expense" onPress={() => openQuickAdd()}>
           <WalletIcon color={ng.emerald} />
         </QuickAction>
-        <QuickAction label="Note" onPress={() => navigation.navigate('PointsNotes')}>
+        <QuickAction label="Note" onPress={() => void quickNote()}>
           <NoteIcon color={ng.emerald} />
         </QuickAction>
       </View>
@@ -417,7 +382,12 @@ export function TodayScreen() {
       {/* Verse */}
       {verse ? (
         <Card accessibilityLabel="Verse of the day" style={{ gap: 10 }}>
-          <Eyebrow>{verse.mood ? `For your mood: ${moodLabel(verse.mood).toLowerCase()}` : 'Verse of the day'}</Eyebrow>
+          <View className="flex-row items-center justify-between">
+            <Eyebrow>Verse of the day</Eyebrow>
+            <Pressable accessibilityRole="button" accessibilityLabel="Another verse" onPress={() => void newVerse()} hitSlop={10}>
+              <Ionicons name="refresh" size={17} color={ng.faint} />
+            </Pressable>
+          </View>
           <Text
             accessibilityLanguage="ar"
             className="text-right font-arabic text-[26px] leading-[42px] text-ng-ink"
@@ -426,15 +396,34 @@ export function TodayScreen() {
             {verse.arabic}
           </Text>
           <Text className="font-inter text-[15px] leading-[22px] text-ng-ink">{verse.english}</Text>
-          <Muted className="text-xs">{verse.ref}</Muted>
+          <View className="flex-row items-center justify-between">
+            <Muted className="flex-1 text-xs">{verse.ref}</Muted>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() =>
+                navigation.navigate('Main', {
+                  screen: 'Ask',
+                  params: {
+                    ask: {
+                      text: `Explain this ayah, ${verse.ref}: "${verse.english}"`,
+                      at: Date.now(),
+                    },
+                  },
+                })
+              }
+            >
+              <Text className="font-inter-semibold text-xs text-ng-muted">Explain with AI ›</Text>
+            </Pressable>
+          </View>
         </Card>
       ) : null}
 
-      {/* Reflection: one tap a day; feeds the score and the weekly review */}
+      {/* Reflection: one tap a day; feeds the weekly review */}
       <Card accessibilityLabel="How was today?" style={{ gap: 12, padding: 16 }}>
         <View className="flex-row items-center justify-between">
           <Text className="font-inter-semibold text-[15px] text-ng-ink">How was today?</Text>
-          <Muted className="text-xs">{todayMood != null ? 'Saved · tap to change' : '+10 to your score'}</Muted>
+          <Muted className="text-xs">{todayMood != null ? 'Saved · tap to change' : 'One tap'}</Muted>
         </View>
         <View className="flex-row gap-2">
           {MOOD_FACES.map((f) => {
@@ -456,20 +445,6 @@ export function TodayScreen() {
         </View>
       </Card>
 
-      {/* Week so far */}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('Review')}
-        className="flex-row items-center justify-between gap-3 rounded-[20px] bg-ng-emerald px-[18px] py-4 active:opacity-90"
-      >
-        <View className="gap-0.5">
-          <Text className="font-inter-semibold text-[15px] text-ng-bg">Your week so far</Text>
-          <Text className="font-inter text-[13px] text-ng-bg">
-            {weekPrayed} of {weekPossible} prayers · {streaksAlive} {streaksAlive === 1 ? 'streak' : 'streaks'} alive
-          </Text>
-        </View>
-        <ChevronRightIcon color={ng.bg} />
-      </Pressable>
       <AddTaskSheet visible={adding} onClose={() => setAdding(false)} />
     </Screen>
   );

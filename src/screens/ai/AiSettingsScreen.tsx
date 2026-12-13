@@ -69,6 +69,7 @@ export function AiSettingsScreen() {
   const [cloud, setCloud] = useState<AiCloudSettings>(DEFAULT_CLOUD_SETTINGS);
   const [loaded, setLoaded] = useState<'loading' | 'ok' | 'missing' | 'error'>('loading');
   const [choice, setChoice] = useState<ProviderChoice>('claude');
+  const [advanced, setAdvanced] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [cap, setCap] = useState('5');
   const [spent, setSpent] = useState(0);
@@ -224,18 +225,26 @@ export function AiSettingsScreen() {
                 placeholder="https://api.example.com/v1"
               />
             ) : null}
-            <ModelPicker
-              label="Fast model · chat and quick actions"
-              value={cloud.model_fast}
-              presets={presets.fast}
-              onChange={(m) => setCloud((s) => ({ ...s, model_fast: m }))}
-            />
-            <ModelPicker
-              label="Smart model · analysis, books, courses"
-              value={cloud.model_smart}
-              presets={presets.smart}
-              onChange={(m) => setCloud((s) => ({ ...s, model_smart: m }))}
-            />
+            {/* Model names are for tinkering; the provider choice picks sensible ones. */}
+            <Pressable accessibilityRole="button" onPress={() => setAdvanced((v) => !v)} hitSlop={6}>
+              <Text className="font-inter-semibold text-[13px] text-ng-muted">{advanced ? 'Hide advanced ▴' : 'Advanced: choose models ▾'}</Text>
+            </Pressable>
+            {advanced ? (
+              <>
+                <ModelPicker
+                  label="Fast model · chat and quick actions"
+                  value={cloud.model_fast}
+                  presets={presets.fast}
+                  onChange={(m) => setCloud((s) => ({ ...s, model_fast: m }))}
+                />
+                <ModelPicker
+                  label="Smart model · analysis, books, courses"
+                  value={cloud.model_smart}
+                  presets={presets.smart}
+                  onChange={(m) => setCloud((s) => ({ ...s, model_smart: m }))}
+                />
+              </>
+            ) : null}
             <Field
               label="API key"
               value={apiKey}

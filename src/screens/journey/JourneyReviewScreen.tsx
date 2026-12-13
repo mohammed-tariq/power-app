@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { addDays, format, isSunday, parseISO, subDays } from 'date-fns';
 
 import { Button, Card, Muted, Screen } from '../../components/ui';
@@ -11,12 +11,13 @@ import { areaColor, areaName } from '../../journey/areas';
 import { dayKey, needOf, targetTaps, weekFill, weekKey, weekTargets } from '../../journey/engine';
 import { useJourney } from '../../journey/useJourney';
 import type { AreaKey, WeekStatus } from '../../journey/types';
+import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { ng } from '../../theme/nightGarden';
 
 const CHOICES: { v: WeekStatus; label: string }[] = [
   { v: 'kept', label: 'Kept' },
   { v: 'hard', label: 'Hard week' },
-  { v: 'missed', label: 'Missed' },
+  { v: 'missed', label: 'Not this week' },
 ];
 
 /**
@@ -25,6 +26,7 @@ const CHOICES: { v: WeekStatus; label: string }[] = [
  */
 export function JourneyReviewScreen() {
   const navigation = useNavigation();
+  const params = useRoute<RouteProp<RootStackParamList, 'JourneyReview'>>().params;
   const { db, bump } = useDatabase();
   const { journey } = useJourney();
   const [answers, setAnswers] = useState<Partial<Record<AreaKey, WeekStatus>>>({});
@@ -33,11 +35,12 @@ export function JourneyReviewScreen() {
   const lastWeek = weekKey(dayKey(subDays(new Date(), 7)));
   const weekAreas = journey?.states.filter((s) => s.area.cadence === 'week') ?? [];
   const week = useMemo(() => {
+    if (params?.week) return params.week;
     if (!journey || isSunday(new Date())) return weekKey(today);
     const unreviewed = weekAreas.some((s) => !journey.data.weeks.find((w) => w.area === s.area.area && w.week === lastWeek)?.status);
     return unreviewed && lastWeek >= weekKey(journey.data.areas.map((a) => a.camp_started).sort()[0] ?? today) ? lastWeek : weekKey(today);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [journey, today, lastWeek]);
+  }, [journey, today, lastWeek, params?.week]);
 
   useEffect(() => {
     if (!journey) return;

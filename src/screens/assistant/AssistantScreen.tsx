@@ -20,7 +20,7 @@ import { Sheet } from '../../components/ui/kit';
 import { AiText } from '../../components/ui/AiText';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useDatabase } from '../../context/DatabaseContext';
-import type { RootStackParamList } from '../../navigation/RootNavigator';
+import type { MainTabParamList, RootStackParamList } from '../../navigation/RootNavigator';
 import { ng } from '../../theme/nightGarden';
 import { attachmentBlocks, Composer, type Attachment, type SentAttachment } from './Composer';
 
@@ -57,7 +57,8 @@ type Chat = StoredChat<Item, AiMessage>;
 /** Ask AI: chat that can look things up and propose changes, each confirmed on a card and undoable. */
 /** The Ask AI tab. */
 export function AssistantScreen() {
-  return <ChatScreen />;
+  const { params } = useRoute<RouteProp<MainTabParamList, 'Ask'>>();
+  return <ChatScreen ask={params?.ask} />;
 }
 
 /** A chat with one expert, opened from the chips on Ask AI. */
@@ -73,7 +74,7 @@ const EXPERT_EXAMPLES: Record<ExpertRow['kind'], string[]> = {
   deen: ['How do I make up the prayers I missed?', 'Is a bank personal loan riba? What should I do about mine?', 'How do I stay consistent with salah?'],
 };
 
-function ChatScreen({ expertId }: { expertId?: string }) {
+function ChatScreen({ expertId, ask }: { expertId?: string; ask?: { text: string; at: number } }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { db, bump, revision } = useDatabase();
@@ -111,9 +112,23 @@ function ChatScreen({ expertId }: { expertId?: string }) {
     undos.current.clear();
   };
 
+  /** The ask this screen last opened with, so each "Explain" tap starts one new chat. */
+  const askedAt = useRef<number | null>(null);
+  const [pendingAsk, setPendingAsk] = useState<string | null>(null);
+
   useEffect(() => {
-    void store.current<Item, AiMessage>().then(openChat);
+    // Opened with a question: that becomes a fresh chat instead of reopening the last one.
+    void store.current<Item, AiMessage>().then((c) => {
+      if (askedAt.current == null) openChat(c);
+    });
   }, [store]);
+
+  useEffect(() => {
+    if (!ask || askedAt.current === ask.at) return;
+    askedAt.current = ask.at;
+    openChat(null);
+    setPendingAsk(ask.text);
+  }, [ask]);
 
   useFocusEffect(
     useCallback(() => {
@@ -258,6 +273,14 @@ function ChatScreen({ expertId }: { expertId?: string }) {
     );
 
   /** Starts a fresh chat; the current one stays in history. */
+  // Send the opening question once the fresh chat is showing (send reads the current items).
+  useEffect(() => {
+    if (!pendingAsk || !db || busy || items.length) return;
+    setPendingAsk(null);
+    void send(pendingAsk);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAsk, db, busy, items.length]);
+
   const newChat = () => {
     openChat(null);
     void store.setCurrent(null);

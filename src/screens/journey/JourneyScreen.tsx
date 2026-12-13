@@ -16,6 +16,7 @@ import type { AreaKey } from '../../journey/types';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { fonts, ng } from '../../theme/nightGarden';
 import { AreaRow } from './AreaRow';
+import { ChallengeCard, ChallengeHistory } from './ChallengeCard';
 import { JourneyTodayCards, stageOf } from './JourneyToday';
 import { StartOverSheet } from './StartOverSheet';
 
@@ -87,16 +88,6 @@ export function JourneyScreen() {
           <Eyebrow className="text-ng-emerald">{startDay ? `Starts ${format(parseISO(startDay), 'd MMM yyyy')}` : `Day ${dayN}`}</Eyebrow>
           <ScreenTitle>Journey</ScreenTitle>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Start over: pick a first day and clear test data"
-          onPress={() => setStartOver(true)}
-          hitSlop={8}
-          className="flex-row items-center gap-1.5 rounded-full border border-ng-line px-3 py-1.5"
-        >
-          <Ionicons name="refresh" size={14} color={ng.muted} />
-          <Text className="font-inter-medium text-[12.5px] text-ng-muted">Start over</Text>
-        </Pressable>
       </View>
 
       {notice ? (
@@ -140,6 +131,7 @@ export function JourneyScreen() {
         ) : null}
 
           <JourneyTodayCards journey={journey} />
+          <ChallengeCard />
         </>
       ) : (
         <>
@@ -166,10 +158,10 @@ export function JourneyScreen() {
         </Pressable>
 
         {short.length ? (
-          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('JourneyReview')}>
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('JourneyReview', { week: lastWeek })}>
             <View className="flex-row items-center gap-2.5 rounded-2xl border border-ng-amber-line bg-[#2A2410] p-3">
               <Text className="flex-1 font-inter text-[13px] text-ng-ink">
-                <Text className="font-inter-semibold text-ng-amber">Last week fell short for {short.map((x) => areaName(x.area.area)).join(', ')}.</Text> Was it a hard week? A hard week still counts.
+                <Text className="font-inter-semibold text-ng-amber">Was last week a hard week for {short.map((x) => areaName(x.area.area)).join(', ')}?</Text> It didn't reach the target, and a hard week still counts.
               </Text>
               <Text className="font-inter-semibold text-[13px] text-ng-amber">Review ›</Text>
             </View>
@@ -178,9 +170,11 @@ export function JourneyScreen() {
 
         <Card style={{ gap: 2, paddingBottom: 6 }}>
           <Text className="font-display text-base text-ng-ink">Your 8 areas</Text>
-          <Muted className="text-[11.5px]">
-            Each camp is 2 weeks · {tonightCounts ? 'tonight counts ✓' : 'tick tonight under Today'} · tap an area for its mountain
-          </Muted>
+          {dayN <= 14 ? (
+            <Muted className="text-[11.5px]">
+              Each camp is 2 weeks · {tonightCounts ? 'tonight counts ✓' : 'tick tonight under Today'} · tap an area for its mountain
+            </Muted>
+          ) : null}
           {states.map((s, i) => (
             <AreaRow
               key={s.area.area}
@@ -195,6 +189,19 @@ export function JourneyScreen() {
           ))}
         </Card>
 
+        <ChallengeHistory />
+
+        {/* Rarely needed, so it sits at the very end. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start over: pick a first day and clear progress"
+          onPress={() => setStartOver(true)}
+          hitSlop={8}
+          className="flex-row items-center justify-center gap-1.5 py-2"
+        >
+          <Ionicons name="refresh" size={13} color={ng.faint} />
+          <Text className="font-inter text-[12.5px] text-ng-faint">Start over from a new first day</Text>
+        </Pressable>
         </>
       )}
 
