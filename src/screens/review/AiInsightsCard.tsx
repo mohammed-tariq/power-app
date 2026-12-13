@@ -24,15 +24,14 @@ const CACHE_KEY = '@power_app_ai_weekly';
 
 function compact(s: PeriodStats) {
   return {
-    avgScore: s.avgScore,
     prayed: `${s.prayed}/${s.prayersPossible}`,
-    missedByPrayer: s.missed,
+    markedMissedByPrayer: s.missed,
     habits: `${s.habitsDone}/${s.habitsPossible}`,
     tasksDone: s.tasksDone,
     spentAed: Math.round(s.spent),
-    budgetAed: s.budget,
+    monthlyBudgetAed: s.budget,
     topCategory: s.topCategory,
-    days: s.days.filter((d) => !d.future).map((d) => ({ day: d.day, score: d.score, prayed: d.prayed, fajrOnTime: d.fajrOnTime, mood: d.mood, spent: Math.round(d.spent) })),
+    days: s.days.filter((d) => !d.future).map((d) => ({ day: d.day, prayed: d.prayed, fajrOnTime: d.fajrOnTime, mood: d.mood, spent: Math.round(d.spent) })),
   };
 }
 

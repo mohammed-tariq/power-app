@@ -56,7 +56,7 @@ export function JourneyNextScreen() {
                 </Text>
                 <Muted className="text-xs">{whatsLeft(s)}</Muted>
               </View>
-              {isLow ? <Text className="font-inter-semibold text-[11px] uppercase text-ng-danger">needs you</Text> : null}
+              {isLow ? <Text className="font-inter text-[11.5px] text-ng-faint">lowest</Text> : null}
             </Pressable>
           );
         })}

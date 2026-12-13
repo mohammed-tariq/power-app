@@ -81,8 +81,8 @@ export function AreaRow({
   else {
     const lastWeek = weekKey(dayKey(subDays(parseISO(today), 7)));
     const lastKept = weekCounts(weeks.find((w) => w.area === s.area.area && w.week === lastWeek), needOf(s.line));
-    const where = s.progress.elapsed === 0 ? 'Week 1 of 2' : lastKept ? 'Last week kept ✓' : 'Last week short';
-    sub = `${where} · ${s.left} more week${s.left === 1 ? '' : 's'} to camp ${s.area.camp + 1}${tasks}`;
+    const where = s.progress.elapsed === 0 ? 'Week 1 of 2 · ' : lastKept ? 'Last week kept ✓ · ' : '';
+    sub = `${where}${s.left} more week${s.left === 1 ? '' : 's'} to camp ${s.area.camp + 1}${tasks}`;
   }
 
   return (

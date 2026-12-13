@@ -109,7 +109,7 @@ export function CoursesScreen() {
                   <View className="flex-row items-start justify-between gap-3">
                     <Text className="flex-1 font-inter-semibold text-[15px] text-ng-ink">{c.title}</Text>
                     <Text className="font-inter-semibold text-[15px]" style={{ color: p >= 1 ? ng.emerald : tab === 'upcoming' ? ng.muted : ng.amber }}>
-                      {Math.round(p * 100)}%
+                      {p >= 1 ? 'Done ✓' : ''}
                     </Text>
                   </View>
                   <ProgressBar value={p} />

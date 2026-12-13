@@ -59,9 +59,9 @@ export function NotesBrowseScreen() {
 
   return (
     <View className={`flex-1 ${bg}`} style={{ paddingTop: insets.top + 8 }}>
-      <View className="flex-row items-center gap-2 px-2 pb-2">
-        <Pressable onPress={() => navigation.goBack()} className="p-2" hitSlop={8}>
-          <Ionicons name="chevron-back" size={28} color={isDark ? '#ECF2EE' : '#ECF2EE'} />
+      <View className="flex-row items-center gap-3 px-5 pb-2">
+        <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} className="h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card">
+          <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
         </Pressable>
         <View className="min-w-0 flex-1">
           <Text className={`text-xl font-semibold ${ink}`} numberOfLines={1}>

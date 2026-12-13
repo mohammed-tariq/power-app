@@ -154,21 +154,21 @@ export function PointsNotesHomeScreen() {
 
   return (
     <View className={`flex-1 ${bg}`} style={{ paddingTop: insets.top + 8 }}>
-      <View className="px-5 pb-3">
+      <View className="flex-row items-center gap-3 px-5 pb-3">
         {navigation.canGoBack() ? (
           <Pressable
             onPress={() => navigation.goBack()}
             accessibilityRole="button"
             accessibilityLabel="Back"
-            className="mb-3 h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card"
+            className="h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card"
           >
             <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
           </Pressable>
         ) : null}
-        <Text className={`text-2xl font-semibold ${ink}`}>Notes</Text>
-        <Text className={`mt-1 text-sm ${muted}`}>
-          Explorer tree (like VS Code). Tap folders to expand; long-press a folder to add inside.
-        </Text>
+        <View className="flex-1">
+          <Text className={`text-2xl font-semibold ${ink}`}>Notes</Text>
+          <Text className={`text-sm ${muted}`}>Tap a folder to open it. Long-press a folder to add inside it.</Text>
+        </View>
       </View>
 
       <View className="flex-row gap-2 px-5 pb-2">

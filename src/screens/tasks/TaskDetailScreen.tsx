@@ -117,9 +117,8 @@ export function TaskDetailScreen() {
   return (
     <View className={`flex-1 ${isDark ? 'bg-dsurface' : 'bg-surface'}`} style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center justify-between border-b border-ink-faint/15 px-4 py-3 dark:border-dink-muted/20">
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} className="flex-row items-center gap-1">
-          <Ionicons name="chevron-back" size={22} color={isDark ? '#ECF2EE' : '#3DD68C'} />
-          <Text className="text-base text-accent-dark dark:text-accent">Back</Text>
+        <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" hitSlop={6} className="h-11 w-11 items-center justify-center rounded-[14px] border border-ng-line bg-ng-card">
+          <Ionicons name="chevron-back" size={20} color="#ECF2EE" />
         </Pressable>
         <Text className="text-lg font-semibold text-ink dark:text-dink">Task</Text>
         {loaded && !missing ? (

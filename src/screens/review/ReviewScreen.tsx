@@ -7,11 +7,10 @@ import { addDays, endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOf
 import { getExpoPaymentNotification } from 'expo-payment-notification';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Card, Eyebrow, IconButton, Muted, ProgressBar, Screen } from '../../components/ui';
+import { Button, Card, IconButton, Muted, Screen } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
 import { getKhatmJuz } from '../../services/deenLocal';
 import { formatHijri, loadPrayerDays } from '../../services/prayerTimes';
-import { computeTrophies, levelFor, type Trophy } from '../../services/trophies';
 import { computePeriod, daysSince, insights, missedLine, type DayStat, type PeriodStats } from '../../services/weeklyReview';
 import { fonts, ng } from '../../theme/nightGarden';
 import { AiInsightsCard } from './AiInsightsCard';
@@ -25,7 +24,7 @@ const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 type Mode = 'week' | 'month';
 
-/** v2 Weekly review (and monthly recap): scores, numbers, observations, mood, next-week focus. */
+/** Weekly review (and monthly recap): plain counts, observations, mood, next-week focus. No scores. */
 export function ReviewScreen() {
   useMoneyDisplay();
   const navigation = useNavigation();
@@ -35,7 +34,6 @@ export function ReviewScreen() {
   const [prevWeek, setPrevWeek] = useState<PeriodStats | null>(null);
   const [month, setMonth] = useState<PeriodStats | null>(null);
   const [prevMonth, setPrevMonth] = useState<PeriodStats | null>(null);
-  const [trophies, setTrophies] = useState<Trophy[]>([]);
   const [juz, setJuz] = useState(0);
   const [walletOn, setWalletOn] = useState<boolean | null>(null);
   const [hijriRange, setHijriRange] = useState<string | null>(null);
@@ -53,14 +51,12 @@ export function ReviewScreen() {
     if (!db) return;
     const n = new Date();
     const ws = startOfWeek(n, { weekStartsOn: 1 });
-    const [w, pw, t] = await Promise.all([
+    const [w, pw] = await Promise.all([
       computePeriod(db, ws, endOfWeek(n, { weekStartsOn: 1 })),
       computePeriod(db, subWeeks(ws, 1), addDays(ws, -1)),
-      computeTrophies(db),
     ]);
     setWeek(w);
     setPrevWeek(pw);
-    setTrophies(t);
   }, [db]);
 
   const loadMonth = useCallback(async () => {
@@ -105,10 +101,6 @@ export function ReviewScreen() {
     setFocusSaved(true);
   };
 
-  const { level, xp } = levelFor(trophies);
-  const nextXp = 20 * level * level;
-  const prevXp = 20 * (level - 1) * (level - 1);
-
   return (
     <>
       <Screen withNav={false} contentClassName="gap-3.5">
@@ -152,21 +144,11 @@ export function ReviewScreen() {
             <FirstWeek week={week} walletOn={walletOn} />
           ) : (
             <>
-              {week.avgScore < 55 ? <ToughWeek week={week} /> : <ScoreCard week={week} prev={prevWeek} />}
-
               <View className="flex-row flex-wrap" style={{ gap: 10 }}>
-                <Numbers label="Prayers" value={`${week.prayed}/${week.prayersPossible}`} sub={missedLine(week.missed)} color={ng.amber} />
-                <Numbers
-                  label="Habits kept"
-                  value={week.habitsPossible ? `${Math.round((week.habitsDone / week.habitsPossible) * 100)}%` : '—'}
-                  sub={`${week.habitsDone} of ${week.habitsPossible} check-ins`}
-                />
+                <Numbers label="Prayers" value={`${week.prayed} of ${week.prayersPossible}`} sub={missedLine(week.missed) || 'prayed this week'} color={ng.amber} />
+                <Numbers label="Habit check-ins" value={String(week.habitsDone)} sub="ticked this week" />
                 <Numbers label="Tasks done" value={String(week.tasksDone)} sub="ticked off this week" />
-                <Numbers
-                  label="Spent"
-                  value={formatMoney(Math.round(week.spent))}
-                  sub={week.topCategory ? `${week.topCategory.label} is ${Math.round(week.topCategory.share * 100)}% of it` : 'Nothing logged'}
-                />
+                <Numbers label="Spent" value={formatMoney(Math.round(week.spent))} sub={week.topCategory ? `Most on ${week.topCategory.label.toLowerCase()}` : 'Nothing logged'} />
               </View>
 
               {insights(week).length ? (
@@ -231,115 +213,11 @@ export function ReviewScreen() {
               />
             </Card>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint="Opens the trophy cabinet"
-              onPress={() => navigation.navigate('Trophies' as never)}
-              className="flex-row items-center gap-3.5 rounded-[20px] border border-ng-amber-line bg-ng-card p-4 active:opacity-80"
-            >
-              <View className="h-12 w-12 items-center justify-center rounded-2xl bg-ng-amber">
-                <Text style={{ fontFamily: fonts.displayBold, fontSize: 16, color: ng.amberInk }}>L{level}</Text>
-              </View>
-              <View className="flex-1 gap-1.5">
-                <View className="flex-row justify-between">
-                  <Text className="font-inter-semibold text-sm text-ng-ink">Level {level}</Text>
-                  <Muted className="text-xs">
-                    {xp} / {nextXp} XP
-                  </Muted>
-                </View>
-                <ProgressBar value={(xp - prevXp) / Math.max(1, nextXp - prevXp)} color={ng.amber} height={6} />
-                <Text className="font-inter text-xs text-ng-amber">
-                  {trophies.length} {trophies.length === 1 ? 'trophy' : 'trophies'}
-                  {trophies[0] ? ` · latest: ${trophies[0].name}` : ''}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={ng.amber} />
-            </Pressable>
           </>
         ) : null}
       </Screen>
 
       {week ? <ShareSheet visible={sharing} week={week} prev={prevWeek} onClose={() => setSharing(false)} /> : null}
-    </>
-  );
-}
-
-function Bars({ days, height = 80 }: { days: DayStat[]; height?: number }) {
-  const started = days.filter((d) => !d.future);
-  const best = Math.max(0, ...started.map((d) => d.score));
-  return (
-    <View className="flex-row items-end gap-2" style={{ height: height + 34 }}>
-      {days.map((d, i) => {
-        const top = !d.future && d.score === best && best > 0;
-        return (
-          <View key={d.day} className="flex-1 items-center gap-1.5">
-            <Text className="font-inter text-[11px]" style={{ color: top ? ng.emerald : ng.muted }}>
-              {d.future ? '' : d.score}
-            </Text>
-            <View
-              className="w-full rounded-lg"
-              style={{
-                height: d.future ? 6 : Math.max(6, Math.round((d.score / 100) * height)),
-                backgroundColor: d.future ? ng.raised : top ? ng.emerald : '#2C4A3A',
-              }}
-            />
-            <Text className="font-inter text-[11px]" style={{ color: top ? ng.emerald : ng.muted }}>
-              {LETTERS[i]}
-            </Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function ScoreCard({ week, prev }: { week: PeriodStats; prev: PeriodStats | null }) {
-  const delta = prev && prev.avgScore ? week.avgScore - prev.avgScore : null;
-  return (
-    <Card tone="prayer" accessibilityLabel="Daily scores">
-      <View className="flex-row items-center justify-between">
-        <Eyebrow className="text-ng-emerald">Average daily score</Eyebrow>
-        {delta != null ? (
-          <Text className="font-inter-semibold text-xs" style={{ color: delta >= 0 ? ng.emerald : ng.amber }}>
-            {delta >= 0 ? '+' : ''}
-            {delta} vs last week
-          </Text>
-        ) : null}
-      </View>
-      <Text style={{ fontFamily: fonts.displayBold, fontSize: 52, lineHeight: 56, color: ng.ink }}>{week.avgScore}</Text>
-      <Bars days={week.days} />
-    </Card>
-  );
-}
-
-function ToughWeek({ week }: { week: PeriodStats }) {
-  const started = week.days.filter((d) => !d.future);
-  const best = [...started].sort((a, b) => b.score - a.score)[0];
-  return (
-    <>
-      <Card style={{ gap: 10 }}>
-        <Eyebrow className="text-ng-muted">A harder week</Eyebrow>
-        <Text className="font-display text-[22px] leading-7 text-ng-ink">Average score {week.avgScore}. That&apos;s okay. You still showed up.</Text>
-        <Bars days={week.days} height={56} />
-        {best ? <Muted>{format(parseISO(best.day), 'EEEE')} was your best day. Build on that.</Muted> : null}
-      </Card>
-      <Card style={{ gap: 8, padding: 16 }}>
-        <Text className="font-inter-semibold text-sm text-ng-ink">What still went right</Text>
-        <Text className="font-inter text-sm leading-5 text-[#C5D0CA]">
-          {week.prayed} of {week.prayersPossible} prayers · {week.habitsDone} habit check-ins · {week.tasksDone} tasks done
-        </Text>
-      </Card>
-      <View className="gap-2 rounded-[22px] bg-ng-emerald-soft p-4" style={{ borderWidth: 1.5, borderColor: ng.emerald }}>
-        <Text className="font-inter-semibold text-sm text-ng-emerald">One small step for next week</Text>
-        <Text className="font-inter text-[15px] leading-[22px] text-ng-ink">Just protect Fajr and one habit. Let everything else be a bonus.</Text>
-      </View>
-      <Card style={{ gap: 6, padding: 16, borderColor: ng.amberLine }}>
-        <Text accessibilityLanguage="ar" className="text-right font-arabic text-[22px] leading-9 text-ng-ink" style={{ writingDirection: 'rtl' }}>
-          لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا
-        </Text>
-        <Text className="font-inter text-sm text-ng-ink">Allah does not burden a soul beyond what it can bear.</Text>
-        <Muted className="text-xs">Al-Baqarah 2:286</Muted>
-      </Card>
     </>
   );
 }
@@ -426,17 +304,6 @@ function MoodRow({ days }: { days: DayStat[] }) {
 }
 
 function MonthView({ month, prev, juz }: { month: PeriodStats; prev: PeriodStats | null; juz: number }) {
-  // Calendar weeks (Mon–Sun) that overlap this month.
-  const weeks: DayStat[][] = [];
-  for (const d of month.days) {
-    const idx = Math.floor((parseISO(d.day).getDate() - 1 + ((startOfMonth(parseISO(d.day)).getDay() + 6) % 7)) / 7);
-    (weeks[idx] ??= []).push(d);
-  }
-  const weekAvgs = weeks.map((w) => {
-    const s = w.filter((d) => !d.future);
-    return s.length ? Math.round(s.reduce((t, d) => t + d.score, 0) / s.length) : null;
-  });
-  const latest = weekAvgs.reduce<number>((m, v, i) => (v != null ? i : m), 0);
   const fajrThis = month.days.filter((d) => d.fajrOnTime).length;
   const fajrPrev = prev?.days.filter((d) => d.fajrOnTime).length ?? 0;
   const set = new Set(month.days.filter((d) => d.fajrOnTime).map((d) => d.day));
@@ -449,45 +316,17 @@ function MonthView({ month, prev, juz }: { month: PeriodStats; prev: PeriodStats
     }
     return best;
   })();
-  const underPct = month.budget ? Math.round(((month.budget - month.spent) / month.budget) * 100) : null;
+  const left = month.budget ? Math.round(month.budget - month.spent) : null;
 
   return (
     <>
-      <Card tone="prayer">
-        <View className="flex-row items-baseline justify-between">
-          <Eyebrow className="text-ng-emerald">Score by week</Eyebrow>
-          <Muted className="text-xs">avg {month.avgScore}</Muted>
-        </View>
-        <View className="flex-row items-end gap-3.5" style={{ height: 110 }}>
-          {weekAvgs.map((v, i) => (
-            <View key={i} className="flex-1 items-center gap-1.5">
-              <Text className="font-inter text-[11px]" style={{ color: i === latest ? ng.emerald : ng.muted }}>
-                {v ?? ''}
-              </Text>
-              <View className="w-full rounded-lg" style={{ height: v == null ? 6 : Math.max(6, (v / 100) * 74), backgroundColor: v == null ? ng.raised : i === latest ? ng.emerald : '#2C4A3A' }} />
-              <Text className="font-inter text-[11px]" style={{ color: i === latest ? ng.emerald : ng.muted }}>
-                W{i + 1}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </Card>
-
       <View className="rounded-[22px] border border-ng-line bg-ng-card px-4 py-1.5">
-        <Row label="Prayers" value={`${month.prayed} of ${month.prayersPossible} · ${month.prayersPossible ? Math.round((month.prayed / month.prayersPossible) * 100) : 0}%`} color={ng.amber} />
+        <Row label="Prayers" value={`${month.prayed} of ${month.prayersPossible}`} color={ng.amber} />
         <Row label="Quran" value={`Juz ${juz} of 30`} />
-        <Row label="Spent" value={`${formatMoney(Math.round(month.spent))}${underPct != null ? ` · ${Math.abs(underPct)}% ${underPct >= 0 ? 'under' : 'over'}` : ''}`} />
+        <Row label="Spent" value={`${formatMoney(Math.round(month.spent))}${left != null ? ` · ${formatMoney(Math.abs(left))} ${left >= 0 ? 'left in budget' : 'over budget'}` : ''}`} />
         <Row label="Longest Fajr streak" value={`${longest} ${longest === 1 ? 'day' : 'days'}`} last />
       </View>
 
-      {prev ? (
-        <View className="gap-1 rounded-[20px] border border-ng-emerald-line bg-ng-emerald-soft px-4 py-3.5">
-          <Text className="font-inter-semibold text-[13px] text-ng-emerald">Biggest change</Text>
-          <Text className="font-inter text-sm leading-5 text-ng-ink">
-            Fajr on time: {fajrPrev} days last month, {fajrThis} so far this month.
-          </Text>
-        </View>
-      ) : null}
     </>
   );
 }
@@ -508,13 +347,12 @@ function ShareSheet({ visible, week, prev, onClose }: { visible: boolean; week: 
   const [prayers, setPrayers] = useState(true);
   const [habits, setHabits] = useState(true);
   const [money, setMoney] = useState(false);
-  const delta = prev && prev.avgScore ? week.avgScore - prev.avgScore : null;
   const fajrStreak = consecutiveDays((d) => week.days.some((x) => x.day === d && x.fajrOnTime));
 
   const share = () => {
-    const lines = [`My week: score ${week.avgScore}${delta != null ? ` (${delta >= 0 ? '+' : ''}${delta} vs last week)` : ''}`];
+    const lines = ['My week'];
     if (prayers) lines.push(`Prayers ${week.prayed}/${week.prayersPossible}`);
-    if (habits && week.habitsPossible) lines.push(`Habits ${Math.round((week.habitsDone / week.habitsPossible) * 100)}%`);
+    if (habits) lines.push(`Habit check-ins ${week.habitsDone}`);
     if (money) lines.push(`Spent ${formatMoney(Math.round(week.spent))}`);
     void Share.share({ message: lines.join('\n') });
   };
@@ -535,14 +373,10 @@ function ShareSheet({ visible, week, prev, onClose }: { visible: boolean; week: 
             <Text style={{ fontFamily: fonts.displayBold, fontSize: 15, color: ng.ink }}>Ihsan</Text>
             <Muted className="text-xs">{format(parseISO(week.days[0]!.day), 'd')} to {format(parseISO(week.days[6]!.day), 'd MMM')}</Muted>
           </View>
-          <Text style={{ fontFamily: fonts.displayBold, fontSize: 64, lineHeight: 68, color: ng.ink }}>{week.avgScore}</Text>
-          <Text className="font-inter text-sm text-[#C5D0CA]">
-            Weekly score{delta != null ? ` · ${delta >= 0 ? '+' : ''}${delta} vs last week` : ''}
-          </Text>
           <View className="flex-row gap-2">
             {prayers ? <Mini value={`${week.prayed}/${week.prayersPossible}`} label="Prayers" color={ng.amber} /> : null}
             {prayers ? <Mini value={`${fajrStreak}d`} label="Fajr streak" /> : null}
-            {habits && week.habitsPossible ? <Mini value={`${Math.round((week.habitsDone / week.habitsPossible) * 100)}%`} label="Habits" /> : null}
+            {habits ? <Mini value={String(week.habitsDone)} label="Habit check-ins" /> : null}
             {money ? <Mini value={formatMoney(Math.round(week.spent), false)} label="AED spent" /> : null}
           </View>
         </View>

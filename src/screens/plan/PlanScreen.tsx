@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, Text, View } from 'react-native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { addDays, endOfDay, format, startOfWeek } from 'date-fns';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { CheckIcon } from '../../components/icons';
-import { Button, Card, Muted, ProgressBar, Screen, ScreenTitle, Tag } from '../../components/ui';
+import { Button, Card, IconButton, Muted, ProgressBar, Screen, ScreenTitle, Tag } from '../../components/ui';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useDatabase } from '../../context/DatabaseContext';
 import { getFardPrayersInRange } from '../../db/prayerRepos';
@@ -52,7 +52,11 @@ export function PlanScreen() {
   const { db, ready, revision, bump } = useDatabase();
   const timer = usePomodoroTimer();
 
-  const [tab, setTab] = useState<Tab>('Tasks');
+  const asked = useRoute<RouteProp<GoalsTasksStackParamList, 'Focus'>>().params?.tab;
+  const [tab, setTab] = useState<Tab>(asked ?? 'Tasks');
+  useEffect(() => {
+    if (asked) setTab(asked);
+  }, [asked]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [habits, setHabits] = useState<HabitData[]>([]);
   const [goals, setGoals] = useState<GoalRow[]>([]);
@@ -179,7 +183,13 @@ export function PlanScreen() {
     <>
       <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ng.emerald} />}>
         <View className="flex-row items-center justify-between">
-          <ScreenTitle>Plan</ScreenTitle>
+          <View className="flex-row items-center gap-3">
+            {/* Plan isn't on the bottom bar, so it needs a way back like other pages. */}
+            <IconButton accessibilityLabel="Back" onPress={() => navigation.goBack()}>
+              <Ionicons name="chevron-back" size={20} color={ng.ink} />
+            </IconButton>
+            <ScreenTitle>Plan</ScreenTitle>
+          </View>
           <View className="flex-row items-center gap-2">
           <ProfileButton />
           <Pressable
@@ -363,7 +373,7 @@ export function PlanScreen() {
                 />
               );
             })}
-            <Muted className="text-xs">Streak shield: 1 free skip a week keeps a long streak alive.</Muted>
+            <Muted className="text-xs">One free skip a week keeps a long streak going.</Muted>
             <Button label="Manage habits" variant="subtle" onPress={() => navigation.navigate('Streaks')} />
           </View>
         ) : null}

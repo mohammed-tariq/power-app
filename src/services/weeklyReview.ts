@@ -8,17 +8,13 @@ import { getReflections } from '../db/routineRepos';
 import type { FardPrayerKey } from '../db/types';
 import { duePrayers, loadPrayerDays } from './prayerTimes';
 
-/**
- * Daily score history (same weights as Today: prayers 40 · habits 30 · tasks 20 · reflection 10)
- * plus the numbers the review screens show. Everything is derived from existing tables.
- */
+/** The numbers the review screens show, day by day. Everything is derived from existing tables (no score). */
 
 const PRAYERS: FardPrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const NAMES: Record<FardPrayerKey, string> = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
 
 export type DayStat = {
   day: string;
-  score: number;
   prayed: number;
   fajrOnTime: boolean;
   habitsDone: number;
@@ -32,10 +28,9 @@ export type DayStat = {
 
 export type PeriodStats = {
   days: DayStat[];
-  /** Over days that have started. */
-  avgScore: number;
   prayed: number;
   prayersPossible: number;
+  /** Prayers marked missed (not ones simply left unlogged). */
   missed: Partial<Record<FardPrayerKey, number>>;
   habitsDone: number;
   habitsPossible: number;
@@ -99,7 +94,7 @@ export async function computePeriod(db: SQLiteDatabase, from: Date, to: Date, du
     if (!future && k < today) {
       for (const p of PRAYERS) {
         const l = logs.find((x) => x.prayer === p);
-        if (!l || l.status === 'missed') missed[p] = (missed[p] ?? 0) + 1;
+        if (l?.status === 'missed') missed[p] = (missed[p] ?? 0) + 1;
       }
     }
     const habitsTotal = streakHabits.filter((h) => key(new Date(h.created_at)) <= k).length;
@@ -109,11 +104,8 @@ export async function computePeriod(db: SQLiteDatabase, from: Date, to: Date, du
     const tasksDone = tasks.filter((t) => t.completed_at != null && t.completed_at >= dayStart && t.completed_at <= dayEnd).length;
     const m = mood.get(k) ?? null;
     const spent = expenses.filter((e) => (e.spent_at ?? e.date) >= dayStart && (e.spent_at ?? e.date) <= dayEnd).reduce((s, e) => s + e.amount, 0);
-    const score =
-      prayed * 8 + (habitsTotal ? Math.round((habitsDone / habitsTotal) * 30) : 0) + Math.round((Math.min(tasksDone, 3) / 3) * 20) + (m != null ? 10 : 0);
     days.push({
       day: k,
-      score,
       prayed,
       fajrOnTime: logs.some((p) => p.prayer === 'fajr' && p.status === 'on_time'),
       habitsDone,
@@ -136,7 +128,6 @@ export async function computePeriod(db: SQLiteDatabase, from: Date, to: Date, du
 
   return {
     days,
-    avgScore: started.length ? Math.round(started.reduce((s, d) => s + d.score, 0) / started.length) : 0,
     prayed: started.reduce((s, d) => s + d.prayed, 0),
     prayersPossible: started.reduce((s, d) => s + (d.day === today ? dueToday : 5), 0),
     missed,
@@ -152,7 +143,7 @@ export async function computePeriod(db: SQLiteDatabase, from: Date, to: Date, du
 
 export function missedLine(missed: PeriodStats['missed']): string {
   const parts = PRAYERS.filter((p) => missed[p]).map((p) => `${NAMES[p]} x${missed[p]}`);
-  return parts.length ? `Missed: ${parts.join(', ')}` : 'None missed';
+  return parts.length ? `Marked missed: ${parts.join(', ')}` : '';
 }
 
 /** Rule-based observations (no AI): only ones the data actually supports. */
@@ -175,7 +166,7 @@ export function insights(s: PeriodStats): string[] {
     if (we > wd * 1.5 && we - wd > 30) out.push(`You spend about AED ${Math.round(we - wd)} more a day at weekends.`);
   }
   if (s.topCategory && s.topCategory.share >= 0.35) {
-    out.push(`${s.topCategory.label} was ${Math.round(s.topCategory.share * 100)}% of your spending.`);
+    out.push(`${s.topCategory.label} was where most of your money went.`);
   }
   const moodDays = started.filter((d) => d.mood != null);
   if (moodDays.length >= 3) {
@@ -188,8 +179,13 @@ export function insights(s: PeriodStats): string[] {
     }
   }
   if (started.length >= 3) {
-    const best = [...started].sort((a, b) => b.score - a.score)[0]!;
-    out.push(`${format(parseISO(best.day), 'EEEE')} was your best day, with a score of ${best.score}.`);
+    const best = [...started].sort((a, b) => b.prayed + b.habitsDone + b.tasksDone - (a.prayed + a.habitsDone + a.tasksDone))[0]!;
+    const parts = [
+      best.prayed ? `${best.prayed} prayer${best.prayed === 1 ? '' : 's'}` : null,
+      best.habitsDone ? `${best.habitsDone} habit${best.habitsDone === 1 ? '' : 's'}` : null,
+      best.tasksDone ? `${best.tasksDone} task${best.tasksDone === 1 ? '' : 's'}` : null,
+    ].filter(Boolean);
+    if (parts.length) out.push(`${format(parseISO(best.day), 'EEEE')} was your fullest day: ${parts.join(', ')}.`);
   }
   return out.slice(0, 3);
 }

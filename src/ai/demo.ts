@@ -99,7 +99,7 @@ function summariseToolResults(req: AiRequest): string {
           .join(', ');
         return `You spent ${formatAed(Number(v.totalAed))} across ${v.count} expenses${by ? ` — mostly ${by}` : ''}.`;
       }
-      if ('avgScore' in v) return `Your average score is ${v.avgScore}, prayers ${v.prayed}, habits ${v.habits}, and you spent ${formatAed(Number(v.spentAed))}.`;
+      if ('markedMissedByPrayer' in v) return `Prayers ${v.prayed}, habits ${v.habits}, and you spent ${formatAed(Number(v.spentAed))}.`;
       if ('openTasks' in v)
         return `Today: ${v.openTasks} open tasks, ${v.habitsDoneToday}/${v.habitsTotal} habits done, ${formatAed(Number(v.monthSpentAed))} spent this month.`;
       if ('perPrayer' in v) {

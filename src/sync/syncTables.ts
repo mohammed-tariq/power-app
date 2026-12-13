@@ -47,6 +47,8 @@ export const SYNC_TABLES: { name: string; pk: string[] }[] = [
   { name: 'journey_nights', pk: ['area', 'day'] },
   { name: 'journey_weeks', pk: ['area', 'week'] },
   { name: 'journey_levelups', pk: ['id'] },
+  { name: 'challenges', pk: ['id'] },
+  { name: 'challenge_days', pk: ['challenge_id', 'day'] },
 ];
 
 export const pkSeparator = '|';

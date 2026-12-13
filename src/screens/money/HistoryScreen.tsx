@@ -69,7 +69,8 @@ export function HistoryScreen() {
   const lead = (getDay(month) + 6) % 7; // Monday-first grid
 
   const gap = 5;
-  const cell = width ? (width - gap * 6) / 7 : 0;
+  // Rounded down: a fraction over the row width wraps the 7th day onto the next line.
+  const cell = width ? Math.floor((width - gap * 6) / 7) : 0;
 
   const goMonth = (m: Date) => {
     setMonth(m);
@@ -146,7 +147,7 @@ export function HistoryScreen() {
       <Card style={{ padding: 14, gap: 10 }}>
         <View className="flex-row" style={{ gap }}>
           {WEEKDAYS.map((d, i) => (
-            <Text key={i} className="flex-1 text-center font-inter text-[11px] text-ng-muted">
+            <Text key={i} className="text-center font-inter text-[11px] text-ng-muted" style={{ width: cell || undefined, flex: cell ? undefined : 1 }}>
               {d}
             </Text>
           ))}

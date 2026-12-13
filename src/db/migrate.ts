@@ -605,6 +605,31 @@ async function ensureJourneyTables(db: SQLiteDatabase): Promise<void> {
   }
 }
 
+/** Monthly challenges: one picked per month (daily ticks, or a one-off to finish), on top of the camps. */
+async function ensureChallengeTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS challenges (
+      id TEXT PRIMARY KEY NOT NULL,
+      month TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT,
+      kind TEXT NOT NULL DEFAULT 'daily',
+      start_day TEXT NOT NULL,
+      end_day TEXT NOT NULL,
+      done_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_challenges_month ON challenges(month);
+    CREATE TABLE IF NOT EXISTS challenge_days (
+      challenge_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (challenge_id, day)
+    );
+  `);
+}
+
 /** Courses are tracked as ongoing / upcoming / completed, with optional dates on the course and each module. */
 async function ensureCourseTracking(db: SQLiteDatabase): Promise<void> {
   for (const sql of [
@@ -647,6 +672,7 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await ensureExpertsTable(db);
   await ensureTaskRemindTime(db);
   await ensureJourneyTables(db);
+  await ensureChallengeTables(db);
   // Last: triggers are built from the final columns of every synced table.
   await ensureSyncTracking(db);
 }

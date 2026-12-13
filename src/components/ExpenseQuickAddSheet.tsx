@@ -18,13 +18,6 @@ import {
 } from '../data/expenseCategories';
 import { ng } from '../theme/nightGarden';
 
-/** Labels that fit the 4-column grid. */
-const SHORT_LABEL: Partial<Record<ExpenseCategoryId, string>> = {
-  weekend_fun: 'Fun',
-  entertainment: 'Movies',
-  internet_bills: 'Bills',
-};
-
 const AUTO_DISMISS_MS = 60_000;
 
 export type ExpenseQuickAddPayload = {
@@ -62,7 +55,8 @@ export function ExpenseQuickAddSheet({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState<ExpenseCategoryId>(DEFAULT_EXPENSE_CATEGORY);
+  /** Nothing picked until you choose; an unpicked spend goes to Other. */
+  const [category, setCategory] = useState<ExpenseCategoryId | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -72,7 +66,7 @@ export function ExpenseQuickAddSheet({
     setAmount(initialAmount);
     setTitle(initialTitle || '');
     setNotes(initialNotes || '');
-    setCategory(DEFAULT_EXPENSE_CATEGORY);
+    setCategory(null);
     const t = setTimeout(() => amountRef.current?.focus(), 300);
     return () => clearTimeout(t);
   }, [visible, initialAmount, initialTitle, initialNotes]);
@@ -87,12 +81,13 @@ export function ExpenseQuickAddSheet({
     const cleaned = amount.replace(/,/g, '.').replace(/[^\d.]/g, '');
     const n = parseFloat(cleaned);
     if (Number.isNaN(n) || n <= 0) return;
-    const t = title.trim() || EXPENSE_CATEGORIES.find((c) => c.id === category)?.label || 'Expense';
+    const cat = category ?? DEFAULT_EXPENSE_CATEGORY;
+    const t = title.trim() || EXPENSE_CATEGORIES.find((c) => c.id === cat)?.label || 'Expense';
     setSaving(true);
     try {
       await onSave({
         amount: n,
-        category,
+        category: cat,
         title: t,
         notes: notes.trim() || null,
       });
@@ -175,14 +170,14 @@ export function ExpenseQuickAddSheet({
                     className={`h-11 items-center justify-center rounded-xl px-1 ${
                       on ? 'bg-ng-emerald' : 'border border-ng-line bg-ng-bg'
                     }`}
-                    style={{ width: '23.3%' }}
+                    style={{ width: '31.6%' }}
                   >
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       className={`font-inter-semibold text-xs ${on ? 'text-ng-bg' : 'text-ng-ink'}`}
                     >
-                      {SHORT_LABEL[c.id] ?? c.label}
+                      {c.label}
                     </Text>
                   </Pressable>
                 );

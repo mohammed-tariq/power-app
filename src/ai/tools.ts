@@ -391,7 +391,7 @@ const READ_TOOLS: ReadTool[] = [
     area: 'general',
     spec: {
       name: 'get_period_review',
-      description: 'Score and stats for a week or month: average daily score, prayers, habits, tasks done, spending, plus observations.',
+      description: 'Stats for a week or month: prayers, habits, tasks done, spending (against the monthly budget), plus observations. There is no score.',
       inputSchema: obj({ period: E(['this_week', 'last_week', 'this_month', 'last_month'], 'Which period') }, ['period']),
     },
     run: async (db, i) => {
@@ -400,16 +400,15 @@ const READ_TOOLS: ReadTool[] = [
       return {
         from: format(from, 'yyyy-MM-dd'),
         to: format(to, 'yyyy-MM-dd'),
-        avgScore: s.avgScore,
         prayed: `${s.prayed}/${s.prayersPossible}`,
-        missedByPrayer: s.missed,
+        markedMissedByPrayer: s.missed,
         habits: `${s.habitsDone}/${s.habitsPossible}`,
         tasksDone: s.tasksDone,
         spentAed: Math.round(s.spent),
-        budgetAed: s.budget,
+        monthlyBudgetAed: s.budget,
         topCategory: s.topCategory,
         observations: insights(s),
-        days: s.days.filter((d) => !d.future).map((d) => ({ day: d.day, score: d.score, mood: d.mood, spent: Math.round(d.spent) })),
+        days: s.days.filter((d) => !d.future).map((d) => ({ day: d.day, prayed: d.prayed, mood: d.mood, spent: Math.round(d.spent) })),
       };
     },
   },

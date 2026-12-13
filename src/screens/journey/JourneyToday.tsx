@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { addDays, format, parseISO } from 'date-fns';
 
@@ -15,37 +16,8 @@ import type { JourneyItemRow } from '../../journey/types';
 import { type Journey, useJourney } from '../../journey/useJourney';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { fonts, ng } from '../../theme/nightGarden';
-import { JourneyMountain } from './JourneyMountain';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-
-/** The app's Today tab shows only the mountain: where you are, one tap from Journey. */
-export function JourneyMountainCard() {
-  const { journey } = useJourney();
-  const navigation = useNavigation<Nav>();
-  if (!journey || !journey.data.areas.length) return null;
-  const { states, level } = journey;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Journey level ${level.level}. Open Journey`} onPress={() => navigation.navigate('Main', { screen: 'Journey' })}>
-      <Card className="overflow-hidden" style={{ gap: 0, padding: 0 }}>
-        <JourneyMountain camps={states.map((s) => ({ area: s.area.area, camp: s.area.camp }))} />
-        <View className="flex-row items-center gap-2.5 px-[18px] pb-4 pt-1">
-          <View className="flex-1">
-            <Text className="font-display text-base text-ng-ink">
-              Level {level.level} <Text className="font-inter text-[13px] text-ng-muted">· {stageOf(level.level)}</Text>
-            </Text>
-            <Muted className="text-xs">
-              {journey.startDay
-                ? `Camps start counting on ${format(parseISO(journey.startDay), 'd MMM')}`
-                : `${level.toNext} camp${level.toNext === 1 ? '' : 's'} to Level ${level.level + 1}`}
-            </Muted>
-          </View>
-          <Text className="font-inter-semibold text-[13px] text-ng-emerald">Journey ›</Text>
-        </View>
-      </Card>
-    </Pressable>
-  );
-}
 
 /**
  * Journey's Today tab: everything to tick, kept apart by rhythm. Daily resets each night, This week
@@ -63,7 +35,7 @@ export function JourneyTodayCards({ journey }: { journey: Journey }) {
 
 export const stageOf = (level: number) => (level <= 5 ? 'Foundation' : level <= 10 ? 'Build' : 'Mastery');
 
-function CardHead({ title, hint, right }: { title: string; hint: string; right?: React.ReactNode }) {
+export function CardHead({ title, hint, right }: { title: string; hint: string; right?: React.ReactNode }) {
   return (
     <View className="flex-row items-center justify-between">
       <View className="flex-1">
@@ -85,7 +57,7 @@ function Row({ color, children, first }: { color: string; children: React.ReactN
   );
 }
 
-function Check({ on, color, onPress, label }: { on: boolean; color: string; onPress?: () => void; label: string }) {
+export function Check({ on, color, onPress, label }: { on: boolean; color: string; onPress?: () => void; label: string }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -115,7 +87,7 @@ function Square({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -187,9 +159,9 @@ function DailyCard({ journey }: { journey: Journey }) {
   const prayersOk = !!auto?.prayersOk;
   // The ring counts what you've answered, not what went well: an honest "No" still completes your check-in.
   // Whether the night counts shows on the Habits row and on the Progress strips.
-  const habitsAnswered = data.nights.some((n) => n.area === 'habits' && n.day === night);
+  // Cigarettes start at 0, which is already an answer, so Habits is answered once PMO-free is.
   const habitsCounted = cigs <= maxCigs && pmo === true;
-  const items = [deen ? prayersOk && (rest || hard) : null, habits ? habitsAnswered : null, habits ? pmo !== null : null, selfcare ? routine : null].filter(
+  const items = [deen ? prayersOk && (rest || hard) : null, habits ? pmo !== null : null, selfcare ? routine : null].filter(
     (x): x is boolean => x !== null,
   );
   const done = items.filter(Boolean).length;
@@ -217,7 +189,14 @@ function DailyCard({ journey }: { journey: Journey }) {
             <Text className="font-inter text-[14px] text-ng-ink">Prayers</Text>
             <Text className="font-inter text-[11.5px] text-ng-faint">{required ? `${required} · from your prayer card` : 'From your prayer card'}</Text>
           </View>
-          <Check on={prayersOk} color={areaColor('deen')} label="Camp prayers logged" />
+          {prayersOk ? (
+            <Check on color={areaColor('deen')} label="Camp prayers logged" />
+          ) : (
+            // Ticks itself from the prayer card, so it isn't a button here.
+            <View accessibilityLabel="Ticks itself when the prayers are logged" className="h-6 w-6 items-center justify-center">
+              <Ionicons name="time-outline" size={19} color={ng.faint} />
+            </View>
+          )}
         </Row>
       ) : null}
       {deen && !restIsAuto && !hard ? (
@@ -249,7 +228,7 @@ function DailyCard({ journey }: { journey: Journey }) {
             <Pill label="Yes" on={pmo === true} onPress={() => void saveHabits({ pmo: true })} />
             <Pill label="No" on={pmo === false} onPress={() => void saveHabits({ pmo: false })} />
           </Row>
-          {habitsAnswered && pmo !== null && !habitsCounted ? (
+          {pmo !== null && !habitsCounted ? (
             <Text className="pb-1 pl-[13px] font-inter text-[12px] text-ng-muted">
               {maxCigs
                 ? `Habits not counted tonight. Don't miss twice: tomorrow just the two basics, ${maxCigs} or fewer cigarettes and PMO-free.`
@@ -277,7 +256,7 @@ function DailyCard({ journey }: { journey: Journey }) {
       ) : null}
       <Pressable accessibilityRole="button" onPress={() => void toggleHard().then(bump)} hitSlop={6} className="pt-1.5">
         <Text className="font-inter-semibold text-[12.5px]" style={{ color: hard ? ng.muted : ng.amber }}>
-          {hard ? 'Hard day on: the minimum counts tonight · Undo' : 'Hard day? Keep it to the minimum'}
+          {hard ? "Hard day on: tonight Deen needs only its prayers · Undo" : 'Hard day? Tonight Deen can be just the prayers'}
         </Text>
       </Pressable>
     </Card>

@@ -167,7 +167,9 @@ export function CourseScreen() {
 
       <Card tone="prayer" style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <ProgressRing size={84} value={progress}>
-          <Text className="font-display-bold text-lg text-ng-ink">{Math.round(progress * 100)}%</Text>
+          <Text className="font-display-bold text-lg text-ng-ink">
+            {doneModules}/{modules.length}
+          </Text>
         </ProgressRing>
         <View className="flex-1 gap-1">
           <Text className="font-inter-semibold text-[15px] text-ng-ink">
