@@ -13,6 +13,7 @@ import { getDisplayName } from '../services/profile';
 import { formatAed } from '../utils/money';
 import { habitStreakDays } from '../utils/streaks';
 import { sortTasksForHomeTopFocus } from '../utils/taskExpiry';
+import { journeyBriefLine, planJourney } from './journeyNotifs';
 import { getNotifPrefs, getReminders, type NotifPrefs, type Reminder } from './prefs';
 import { CHANNELS, notificationsAllowed, setupNotifications } from './setup';
 
@@ -155,6 +156,7 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
 
   // Morning brief.
   if (p.brief) {
+    const journeyLine = await journeyBriefLine(db, now).catch(() => null);
     for (const d of days) {
       const at = atTime(d, p.briefTime);
       const pd = byDay.get(dayKey(d));
@@ -164,6 +166,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       const overdue = open.filter((t) => t.recurrence === 'none' && t.due_at != null && t.due_at < startOfDay(d).getTime()).length;
       const salah = pd ? FARD_ORDER.filter((f) => pd.times[f.key] > at).map((f) => `${f.name} ${clock(pd.times[f.key])}`) : [];
       const lines = [
+        // The journey line is only true for today; later briefs are re-planned before they fire.
+        journeyLine && dayKey(d) === dayKey(today) ? journeyLine : null,
         top.length ? `Top 3: ${top.map((t) => short(t.title, 28)).join(' · ')}` : 'No tasks lined up. A good day to plan one thing.',
         salah.length ? `Salah: ${salah.join(' · ')}` : null,
         overdue ? `${overdue} overdue task${overdue === 1 ? '' : 's'}` : null,
@@ -225,7 +229,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
     }
   }
 
-  // Streak habits at risk.
+  // Streak habits at risk. With Journey's night check-in on, they're listed in it instead of their own reminder.
+  const habitsLeftToday: string[] = [];
   if (p.habits) {
     const habits = (await getHabits(db)).filter((h) => h.mode === 'streak');
     const risk: { title: string; streak: number; doneToday: boolean }[] = [];
@@ -234,8 +239,10 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       const doneToday = logs.some((l) => l.completed && l.day === dayKey(today));
       const streak = habitStreakDays(h, logs);
       if (streak > 0) risk.push({ title: h.title, streak, doneToday });
+      if (!doneToday) habitsLeftToday.push(short(h.title, 24));
     }
     for (const [i, d] of days.entries()) {
+      if (p.journeyNight) break;
       const list = risk.filter((r) => !(i === 0 && r.doneToday));
       if (!list.length) continue;
       out.push({
@@ -250,6 +257,15 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
         url: 'ihsan://habits',
         data: { kind: 'habits' },
       });
+    }
+  }
+
+  // Journey: night check-in, don't miss twice, the week closing. A problem here never stops the rest.
+  if (p.journeyNight || p.journeyMissed || p.journeyWeek) {
+    try {
+      for (const j of await planJourney(db, p, now, habitsLeftToday)) out.push({ ...j, channel: CHANNELS.reminders });
+    } catch (e) {
+      console.warn('[notifications] journey', e);
     }
   }
 
@@ -332,8 +348,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       out.push({
         id: `review-${dayKey(d)}`,
         at: atTime(d, p.reviewTime),
-        title: 'Weekly review · 15 min',
-        body: 'Look back at your salah, habits and money, and pick one focus for the week.',
+        title: 'Your week in numbers',
+        body: 'Prayers, habits and money for the week, and one focus for the next.',
         channel: CHANNELS.reminders,
         url: 'ihsan://review',
         data: { kind: 'review' },

@@ -58,7 +58,7 @@ type Chat = StoredChat<Item, AiMessage>;
 /** The Ask AI tab. */
 export function AssistantScreen() {
   const { params } = useRoute<RouteProp<MainTabParamList, 'Ask'>>();
-  return <ChatScreen ask={params?.ask} />;
+  return <ChatScreen ask={params?.ask} voice={params?.voice} />;
 }
 
 /** A chat with one expert, opened from the chips on Ask AI. */
@@ -74,7 +74,7 @@ const EXPERT_EXAMPLES: Record<ExpertRow['kind'], string[]> = {
   deen: ['How do I make up the prayers I missed?', 'Is a bank personal loan riba? What should I do about mine?', 'How do I stay consistent with salah?'],
 };
 
-function ChatScreen({ expertId, ask }: { expertId?: string; ask?: { text: string; at: number } }) {
+function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text: string; at: number }; voice?: string }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { db, bump, revision } = useDatabase();
@@ -122,6 +122,17 @@ function ChatScreen({ expertId, ask }: { expertId?: string; ask?: { text: string
       if (askedAt.current == null) openChat(c);
     });
   }, [store]);
+
+  // The widget's mic: a fresh chat, listening straight away. The param is cleared so the next tap works again.
+  const [listenKey, setListenKey] = useState(0);
+  useEffect(() => {
+    if (!voice) return;
+    askedAt.current ??= Date.now();
+    openChat(null);
+    setListenKey(Date.now());
+    (navigation as unknown as { setParams: (p: object) => void }).setParams({ voice: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice]);
 
   useEffect(() => {
     if (!ask || askedAt.current === ask.at) return;
@@ -514,6 +525,7 @@ function ChatScreen({ expertId, ask }: { expertId?: string; ask?: { text: string
           onSend={() => void send()}
           canSend={!busy}
           locked={waiting}
+          listenKey={listenKey}
         />
       </KeyboardAvoidingView>
 

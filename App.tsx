@@ -44,6 +44,7 @@ const linking: LinkingOptions<RootStackParamList> = {
           Ask: 'ask',
           Spiritual: 'deen',
           Money: 'money',
+          Journey: 'journey',
           GoalsTasks: { screens: { Focus: 'plan', TaskDetail: 'task/:taskId' } },
         },
       },

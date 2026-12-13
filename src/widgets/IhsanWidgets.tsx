@@ -1,7 +1,7 @@
 import React from 'react';
-import { FlexWidget, OverlapWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
 
-import type { DhikrWidgetData, PrayerWidgetData, ScoreWidgetData } from './widgetData';
+import type { DhikrWidgetData, JourneyWidgetData, PrayerWidgetData } from './widgetData';
 
 /** Home-screen widgets in Night Garden colours. Built from the widget library's primitives. */
 
@@ -76,6 +76,8 @@ export function PrayerWidget({ data }: { data: PrayerWidgetData | null }) {
 
 const SPARKLE = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="${BG}"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="${BG}"/></svg>`;
 
+const MIC = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><rect x="9" y="3" width="6" height="11" rx="3" fill="${EMERALD}"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="${EMERALD}" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+
 export function AskWidget() {
   return (
     <FlexWidget
@@ -89,45 +91,134 @@ export function AskWidget() {
       </FlexWidget>
       <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
         <TextWidget text="Ask Ihsan" style={{ fontSize: 14, color: INK, fontWeight: '600' }} />
-        <TextWidget text="Log an expense, add a task, ask anything" style={{ fontSize: 11, color: MUTED }} maxLines={1} truncate="END" />
+        <TextWidget text="Ask, log or plan in plain words" style={{ fontSize: 11, color: MUTED }} maxLines={1} truncate="END" />
+      </FlexWidget>
+      <FlexWidget
+        clickAction="OPEN_URI"
+        clickActionData={{ uri: VOICE_URI }}
+        accessibilityLabel="Talk to Ihsan"
+        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <SvgWidget svg={MIC} style={{ width: 20, height: 20 }} />
       </FlexWidget>
     </FlexWidget>
   );
 }
 
-// ── Daily score ──────────────────────────────────────────────────────────
+// ── Journey ──────────────────────────────────────────────────────────────
 
-function ring(score: number) {
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(1, score / 100));
-  return `<svg viewBox="0 0 84 84" xmlns="http://www.w3.org/2000/svg"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${LINE}" stroke-width="8"/>${
-    pct > 0
-      ? `<circle cx="42" cy="42" r="${r}" fill="none" stroke="${EMERALD}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * pct).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/>`
-      : ''
-  }</svg>`;
+export const JOURNEY_URI = 'ihsan://journey';
+export const VOICE_URI = 'ihsan://ask?voice=1';
+
+/** Three stage segments; the one you're in fills by levels into it. */
+function StageBar({ data, width }: { data: JourneyWidgetData; width: number }) {
+  const stages = ['Foundation', 'Build', 'Mastery'] as const;
+  const at = stages.indexOf(data.stage);
+  const seg = (width - 8) / 3;
+  const bars = stages
+    .map((_, i) => {
+      const x = i * (seg + 4);
+      const fill = i < at ? seg : i === at ? (seg * data.intoStage) / 5 : 0;
+      return `<rect x="${x}" y="0" width="${seg}" height="6" rx="3" fill="${LINE}"/>${fill ? `<rect x="${x}" y="0" width="${fill}" height="6" rx="3" fill="${EMERALD}"/>` : ''}`;
+    })
+    .join('');
+  return <SvgWidget svg={`<svg viewBox="0 0 ${width} 6" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`} style={{ width, height: 6 }} />;
 }
 
-export function ScoreWidget({ data }: { data: ScoreWidgetData | null }) {
-  if (!data) return <Loading label="Daily score" />;
-  const line = (label: string, v: string) => (
-    <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'space-between' }}>
-      <TextWidget text={label} style={{ fontSize: 11, color: MUTED }} />
-      <TextWidget text={v} style={{ fontSize: 11, color: INK, fontWeight: '600' }} />
+function Tile({ label, value, sub, subColor = MUTED, uri }: { label: string; value: string; sub: string; subColor?: string; uri?: string }) {
+  return (
+    <FlexWidget
+      clickAction={uri ? 'OPEN_URI' : 'OPEN_APP'}
+      clickActionData={uri ? { uri } : undefined}
+      style={{ flex: 1, height: 'match_parent', backgroundColor: CARD, borderRadius: 14, padding: 8, flexDirection: 'column', justifyContent: 'space-between' }}
+    >
+      <TextWidget text={label} style={{ fontSize: 10, color: MUTED }} maxLines={1} />
+      <TextWidget text={value} style={{ fontSize: 15, color: INK, fontWeight: '700' }} maxLines={1} truncate="END" />
+      <TextWidget text={sub} style={{ fontSize: 10, color: subColor as `#${string}` }} maxLines={1} truncate="END" />
     </FlexWidget>
   );
+}
+
+const headline = (d: JourneyWidgetData) => (d.day != null ? `JOURNEY · DAY ${d.day}` : `JOURNEY · STARTS ${d.startsOn?.toUpperCase()}`);
+
+/** 4×2: level and stage, tonight's check-in, the closest camp and this month's challenge; ✦ opens Ask AI. */
+export function JourneyWidget({ data }: { data: JourneyWidgetData | null }) {
+  if (!data) return <Loading label="Journey" />;
   return (
-    <FlexWidget clickAction="OPEN_APP" accessibilityLabel={`Daily score ${data.score} of 100`} style={{ ...root, padding: 12, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGap: 4 }}>
-      <OverlapWidget style={{ width: 72, height: 72 }}>
-        <SvgWidget svg={ring(data.score)} style={{ width: 72, height: 72 }} />
-        <FlexWidget style={{ width: 72, height: 72, flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-          <TextWidget text={String(data.score)} style={{ fontSize: 22, color: INK, fontWeight: '700' }} />
-          <TextWidget text="of 100" style={{ fontSize: 9, color: MUTED }} />
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: JOURNEY_URI }}
+      accessibilityLabel={`Journey level ${data.level}`}
+      style={{ ...root, padding: 12, flexDirection: 'column', flexGap: 8 }}
+    >
+      <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'flex-start' }}>
+        <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
+          <TextWidget text={headline(data)} style={{ fontSize: 10, color: EMERALD, letterSpacing: 0.06, fontWeight: '600' }} />
+          <TextWidget text={`Level ${data.level}  ${data.stage}`} style={{ fontSize: 19, color: INK, fontWeight: '700' }} />
+          <TextWidget text={`${data.toNext} camp${data.toNext === 1 ? '' : 's'} to Level ${data.level + 1}`} style={{ fontSize: 10, color: MUTED }} />
         </FlexWidget>
-      </OverlapWidget>
-      {line('Prayers', `${data.prayers}/5`)}
-      {line('Habits', `${data.habits[0]}/${data.habits[1]}`)}
-      {line('Tasks', `${data.tasks[0]}/${data.tasks[1]}`)}
+        <FlexWidget
+          clickAction="OPEN_URI"
+          clickActionData={{ uri: ASK_URI }}
+          accessibilityLabel="Ask Ihsan"
+          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <SvgWidget svg={SPARKLE} style={{ width: 20, height: 20 }} />
+        </FlexWidget>
+      </FlexWidget>
+      <StageBar data={data} width={280} />
+      <FlexWidget style={{ width: 'match_parent', flex: 1, flexDirection: 'row', flexGap: 6 }}>
+        <Tile
+          label="Tonight"
+          value={`${data.tonight.done} of ${data.tonight.of}`}
+          sub={data.tonight.done >= data.tonight.of ? 'Checked in ✓' : 'Check in ›'}
+          subColor={data.tonight.done >= data.tonight.of ? EMERALD : AMBER}
+          uri={JOURNEY_URI}
+        />
+        <Tile label="Closest camp" value={data.closest?.area ?? '—'} sub={data.closest ? `${data.closest.left} more ${data.closest.unit}` : 'all set'} uri={JOURNEY_URI} />
+        <Tile
+          label="Challenge"
+          value={data.challenge?.title ?? 'Pick one'}
+          sub={data.challenge ? (data.challenge.of === 1 ? (data.challenge.done ? 'Done ✓' : 'to finish') : `${data.challenge.done} of ${data.challenge.of}`) : 'for this month'}
+          uri={JOURNEY_URI}
+        />
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+/** 2×2: just the level. */
+export function LevelWidget({ data }: { data: JourneyWidgetData | null }) {
+  if (!data) return <Loading label="Journey" />;
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: JOURNEY_URI }}
+      accessibilityLabel={`Journey level ${data.level}, ${data.stage}`}
+      style={{ ...root, padding: 12, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGap: 4 }}
+    >
+      <TextWidget text="LEVEL" style={{ fontSize: 10, color: EMERALD, letterSpacing: 0.08, fontWeight: '600' }} />
+      <TextWidget text={String(data.level)} style={{ fontSize: 40, color: INK, fontWeight: '700' }} />
+      <TextWidget text={data.day != null ? `${data.stage} · day ${data.day}` : `Starts ${data.startsOn}`} style={{ fontSize: 10, color: MUTED }} maxLines={1} />
+      <StageBar data={data} width={110} />
+    </FlexWidget>
+  );
+}
+
+/** 2×2: tonight's check-in; tap to open it. */
+export function TonightWidget({ data }: { data: JourneyWidgetData | null }) {
+  if (!data) return <Loading label="Tonight" />;
+  const done = data.tonight.done >= data.tonight.of;
+  return (
+    <FlexWidget
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: JOURNEY_URI }}
+      accessibilityLabel={`Tonight ${data.tonight.done} of ${data.tonight.of}`}
+      style={{ ...root, padding: 12, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexGap: 4 }}
+    >
+      <TextWidget text="TONIGHT" style={{ fontSize: 10, color: AMBER, letterSpacing: 0.08, fontWeight: '600' }} />
+      <TextWidget text={`${data.tonight.done}/${data.tonight.of}`} style={{ fontSize: 40, color: INK, fontWeight: '700' }} />
+      <TextWidget text={done ? 'Checked in ✓' : 'Tap to check in'} style={{ fontSize: 10, color: (done ? EMERALD : MUTED) as `#${string}` }} />
     </FlexWidget>
   );
 }
