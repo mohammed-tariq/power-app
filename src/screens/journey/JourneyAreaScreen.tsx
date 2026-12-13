@@ -12,6 +12,7 @@ import { CAMPS, currentLine, dayKey, milestonesAt, waitOf } from '../../journey/
 import type { JourneyItemRow } from '../../journey/types';
 import { useJourney } from '../../journey/useJourney';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { AddItemSheet, ItemEditSheet, LadderEditList } from './LadderEditor';
 import { fonts, ng } from '../../theme/nightGarden';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'JourneyArea'>;
@@ -19,11 +20,14 @@ type Props = NativeStackScreenProps<RootStackParamList, 'JourneyArea'>;
 const strip = (t: string) => t.replace(/^(Daily|Night|This week|Weekly|Monthly): /, '');
 
 /** One area: its mountain, the current camp, what moves you to the next, and the whole ladder. */
-export function JourneyAreaScreen({ route }: Props) {
+export function JourneyAreaScreen({ route, navigation }: Props) {
   const { area } = route.params;
   const { db, bump } = useDatabase();
   const { journey } = useJourney();
   const [showAll, setShowAll] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editItem, setEditItem] = useState<JourneyItemRow | null>(null);
+  const [addAt, setAddAt] = useState<number | null>(null);
   const st = journey?.states.find((s) => s.area.area === area);
   if (!journey || !st) return <Screen withNav={false}>{null}</Screen>;
 
@@ -45,7 +49,34 @@ export function JourneyAreaScreen({ route }: Props) {
 
   return (
     <Screen withNav={false}>
-      <StackHeader title={areaName(area)} subtitle={`Camp ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`} />
+      <StackHeader
+        title={areaName(area)}
+        subtitle={editing ? 'Editing · every change can be undone' : `Camp ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setEditing((v) => !v)}
+            className="rounded-[10px] px-3 py-1.5"
+            style={{ backgroundColor: editing ? ng.emerald : 'transparent', borderWidth: editing ? 0 : 1, borderColor: ng.lineStrong }}
+          >
+            <Text className="font-inter-semibold text-[13px]" style={{ color: editing ? ng.bg : ng.muted }}>
+              {editing ? 'Done' : 'Edit'}
+            </Text>
+          </Pressable>
+        }
+      />
+
+      {editing ? (
+        <>
+          <LadderEditList items={items} camp={camp} color={color} onEdit={setEditItem} onAdd={setAddAt} />
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('LadderHistory')} className="items-center py-1">
+            <Text className="font-inter-semibold text-[13px] text-ng-muted">Ladder history ›</Text>
+          </Pressable>
+          <ItemEditSheet item={editItem} cadence={st.area.cadence} onClose={() => setEditItem(null)} />
+          <AddItemSheet area={area} level={addAt} onClose={() => setAddAt(null)} />
+        </>
+      ) : (
+        <>
 
       <Card className="overflow-hidden p-0">
         <Mountain camp={camp} color={color} />
@@ -139,6 +170,8 @@ export function JourneyAreaScreen({ route }: Props) {
             );
           })
         : null}
+        </>
+      )}
     </Screen>
   );
 }

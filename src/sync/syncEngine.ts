@@ -18,7 +18,7 @@ const KV_SNAPSHOT_KEY = '@power_app_sync_kv_snapshot';
  * Bump when a build adds synced tables or columns. An older build skips rows it doesn't know
  * while its cursor moves past them, so the first sync on a newer build pulls everything once more.
  */
-const SYNC_SCHEMA = 5;
+const SYNC_SCHEMA = 6;
 const SYNC_SCHEMA_KEY = '@power_app_sync_schema';
 
 /** Settings worth carrying to a new phone (daily counters like dhikr are left out). */

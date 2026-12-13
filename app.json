@@ -61,7 +61,7 @@
             {
               "name": "AskAi",
               "label": "Ask Ihsan",
-              "description": "One tap into Ask AI",
+              "description": "One tap into Ask AI, or the mic to talk",
               "minWidth": "250dp",
               "minHeight": "56dp",
               "targetCellWidth": 4,
@@ -69,9 +69,31 @@
               "resizeMode": "horizontal"
             },
             {
+              "name": "Journey",
+              "label": "Journey",
+              "description": "Your level, tonight's check-in, closest camp and challenge",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "JourneyTonight",
+              "label": "Tonight",
+              "description": "Tonight's check-in at a glance",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
               "name": "DailyScore",
-              "label": "Daily score",
-              "description": "Today's score with prayers, habits and tasks",
+              "label": "Journey level",
+              "description": "Your Journey level and stage",
               "minWidth": "110dp",
               "minHeight": "140dp",
               "targetCellWidth": 2,

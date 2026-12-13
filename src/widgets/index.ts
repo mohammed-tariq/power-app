@@ -7,7 +7,7 @@ import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 export const widgetsAvailable =
   Platform.OS === 'android' && (TurboModuleRegistry.get('AndroidWidget') != null || NativeModules.AndroidWidget != null);
 
-type WidgetName = 'NextPrayer' | 'AskAi' | 'DailyScore' | 'Dhikr';
+type WidgetName = 'NextPrayer' | 'AskAi' | 'DailyScore' | 'Dhikr' | 'Journey' | 'JourneyTonight';
 
 /** Re-draws home-screen widgets after data changes. No-op without widgets or in Expo Go. */
 export function refreshWidgets(names?: WidgetName[]): void {

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
@@ -78,6 +78,7 @@ export function Composer({
   onSend,
   canSend,
   locked,
+  listenKey,
 }: {
   value: string;
   onChange: (t: string) => void;
@@ -88,6 +89,8 @@ export function Composer({
   canSend: boolean;
   /** A confirm card is waiting: no new messages until it's decided. */
   locked: boolean;
+  /** Changes to start the mic (opened from the widget's mic). */
+  listenKey?: number;
 }) {
   const [listening, setListening] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -122,6 +125,11 @@ export function Composer({
     setListening(true);
     ExpoSpeechRecognitionModule.start({ lang: 'en-US', interimResults: true, continuous: true, addsPunctuation: true });
   };
+
+  useEffect(() => {
+    if (listenKey && !listening) void toggleMic();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenKey]);
 
   const add = async (from: AttachSource) => {
     setPicking(false);

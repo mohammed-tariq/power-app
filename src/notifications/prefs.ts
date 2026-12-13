@@ -33,6 +33,13 @@ export type NotifPrefs = {
   review: boolean;
   reviewTime: string;
   reminders: boolean;
+  /** Journey: the night check-in, don't-miss-twice, and the Saturday week-closing nudge. */
+  journeyNight: boolean;
+  journeyNightTime: string;
+  journeyMissed: boolean;
+  journeyMissedTime: string;
+  journeyWeek: boolean;
+  journeyWeekTime: string;
   quiet: boolean;
   quietStart: string;
   quietEnd: string;
@@ -57,6 +64,12 @@ export const DEFAULT_PREFS: NotifPrefs = {
   review: true,
   reviewTime: '11:00',
   reminders: true,
+  journeyNight: true,
+  journeyNightTime: '22:00',
+  journeyMissed: true,
+  journeyMissedTime: '08:00',
+  journeyWeek: true,
+  journeyWeekTime: '19:00',
   quiet: true,
   quietStart: '23:00',
   quietEnd: '06:00',

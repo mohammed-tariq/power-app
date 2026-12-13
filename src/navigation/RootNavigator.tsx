@@ -50,6 +50,7 @@ import { JourneyScreen } from '../screens/journey/JourneyScreen';
 import { JourneyAreaScreen } from '../screens/journey/JourneyAreaScreen';
 import { JourneyNextScreen } from '../screens/journey/JourneyNextScreen';
 import { JourneyReviewScreen } from '../screens/journey/JourneyReviewScreen';
+import { LadderHistoryScreen } from '../screens/journey/LadderHistoryScreen';
 import type { AreaKey } from '../journey/types';
 
 export type GoalsTasksStackParamList = {
@@ -74,7 +75,7 @@ export type MainTabParamList = {
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
   Journey: undefined;
   /** `ask` opens a new chat and sends it (e.g. "Explain this verse"); `at` makes each tap a new ask. */
-  Ask: { ask?: { text: string; at: number } } | undefined;
+  Ask: { ask?: { text: string; at: number }; /** From the widget's mic: open a new chat and start listening. */ voice?: string } | undefined;
   Spiritual: undefined;
   Money: undefined;
 };
@@ -114,6 +115,7 @@ export type RootStackParamList = {
   Course: { id: string };
   NetWorth: undefined;
   JourneyArea: { area: AreaKey };
+  LadderHistory: undefined;
   JourneyNext: undefined;
   /** `week` (a Monday) to review; otherwise the week due for review. */
   JourneyReview: { week?: string } | undefined;
@@ -202,6 +204,7 @@ export function RootNavigation() {
       <RootStack.Screen name="JourneyArea" component={JourneyAreaScreen} />
       <RootStack.Screen name="JourneyNext" component={JourneyNextScreen} />
       <RootStack.Screen name="JourneyReview" component={JourneyReviewScreen} />
+      <RootStack.Screen name="LadderHistory" component={LadderHistoryScreen} />
       <RootStack.Screen name="Profile" component={ProfileScreen} />
       <RootStack.Screen name="Qibla" component={QiblaScreen} />
       <RootStack.Screen name="MoneyMore" component={HistoryScreen} />

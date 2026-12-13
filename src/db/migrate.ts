@@ -605,6 +605,25 @@ async function ensureJourneyTables(db: SQLiteDatabase): Promise<void> {
   }
 }
 
+/** Every change made to a Journey ladder, with the item before and after, so each one can be undone. */
+async function ensureLadderEditsTable(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS journey_edits (
+      id TEXT PRIMARY KEY NOT NULL,
+      area TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      before_json TEXT,
+      after_json TEXT,
+      at INTEGER NOT NULL,
+      undone_at INTEGER,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_journey_edits_at ON journey_edits(at);
+  `);
+}
+
 /** Monthly challenges: one picked per month (daily ticks, or a one-off to finish), on top of the camps. */
 async function ensureChallengeTables(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -673,6 +692,7 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await ensureTaskRemindTime(db);
   await ensureJourneyTables(db);
   await ensureChallengeTables(db);
+  await ensureLadderEditsTable(db);
   // Last: triggers are built from the final columns of every synced table.
   await ensureSyncTracking(db);
 }

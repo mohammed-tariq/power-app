@@ -1,13 +1,15 @@
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 import { getDatabase } from '../db/connection';
 import { getFardPrayersInRange, upsertFardPrayer } from '../db/prayerRepos';
-import { getHabitLogs, getHabits, getTasks } from '../db/repos';
-import { getReflections } from '../db/routineRepos';
+import { getChallenges } from '../db/challengeRepos';
+import { getJourney, getJourneyStart } from '../db/journeyRepos';
+import { areaName } from '../journey/areas';
+import { challengeLength } from '../journey/challenges';
+import { areaState, closestCamps, isCounted, journeyLevel, nightKey, parseJson } from '../journey/engine';
 import type { FardPrayerKey } from '../db/types';
 import { getDhikr, getDhikrList, saveDhikr, withTap, type DhikrItem, type DhikrState } from '../services/deenLocal';
 import { FARD_ORDER, duePrayers, findNextPrayer, formatCountdown, formatShortTime, formatTime, loadPrayerDays } from '../services/prayerTimes';
-import { isTaskDoneToday, isTaskOpenOrDoneToday, pickTopHomeTasks } from '../utils/taskExpiry';
 
 /**
  * Data for the home-screen widgets. Runs in the app or in Android's headless widget task,
@@ -61,34 +63,59 @@ export async function markPrayedFromWidget(key: FardPrayerKey): Promise<void> {
   await upsertFardPrayer(db, dayKey(), key, 'on_time');
 }
 
-export type ScoreWidgetData = { score: number; prayers: number; habits: [number, number]; tasks: [number, number]; reflected: boolean };
+export type JourneyWidgetData = {
+  level: number;
+  stage: 'Foundation' | 'Build' | 'Mastery';
+  /** Levels into this stage (1–5), for the stage bar. */
+  intoStage: number;
+  toNext: number;
+  /** Day N of the journey, or the day it starts. */
+  day: number | null;
+  startsOn: string | null;
+  tonight: { done: number; of: number };
+  closest: { area: string; left: number; unit: string } | null;
+  challenge: { title: string; done: number; of: number } | null;
+};
 
-/** Same formula as Today's daily score: prayers 40 · habits 30 · tasks 20 · reflection 10. */
-export async function getScoreWidgetData(): Promise<ScoreWidgetData> {
+/** Level, tonight's check-in and the closest camp, read straight from the Journey tables. */
+export async function getJourneyWidgetData(): Promise<JourneyWidgetData | null> {
   const db = await widgetDb();
-  const today = dayKey();
-  const [logs, taskRows, habitRows, refl] = await Promise.all([
-    getFardPrayersInRange(db, today, today),
-    getTasks(db),
-    getHabits(db),
-    getReflections(db, today, today),
-  ]);
-  const prayers = logs.filter((l) => isPrayed(l.status)).length;
-  const tasks = pickTopHomeTasks(taskRows.filter(isTaskOpenOrDoneToday), 3);
-  const tasksDone = tasks.filter(isTaskDoneToday).length;
-  const streakHabits = habitRows.filter((h) => h.mode === 'streak');
-  let habitsDone = 0;
-  for (const h of streakHabits) {
-    const hl = await getHabitLogs(db, h.id);
-    if (hl.some((l) => l.day === today && l.completed)) habitsDone += 1;
-  }
-  const reflected = refl[0]?.mood != null;
-  const score =
-    prayers * 8 +
-    (streakHabits.length ? Math.round((habitsDone / streakHabits.length) * 30) : 0) +
-    (tasks.length ? Math.round((tasksDone / tasks.length) * 20) : 0) +
-    (reflected ? 10 : 0);
-  return { score, prayers, habits: [habitsDone, streakHabits.length], tasks: [tasksDone, tasks.length], reflected };
+  const now = new Date();
+  const data = await getJourney(db, now);
+  if (!data.areas.length) return null;
+  const night = nightKey(now);
+  const start = (await getJourneyStart()) ?? data.areas.map((a) => a.camp_started).sort()[0]!;
+  const states = data.areas.map((a) => areaState(a, data.items, data.nights, data.weeks, night));
+  const lv = journeyLevel(data.areas.map((a) => a.camp));
+  const row = (area: string) => data.nights.find((n) => n.area === area && n.day === night);
+  const has = (area: string) => data.areas.some((a) => a.area === area);
+  // Same three answers as Journey's Daily card.
+  const checks = [
+    has('deen') ? !!row('deen') && isCounted(row('deen')!) : null,
+    has('habits') ? parseJson<{ pmo?: boolean | null }>(row('habits')?.answers_json)?.pmo != null : null,
+    has('selfcare') ? !!parseJson<{ routine?: boolean }>(row('selfcare')?.answers_json)?.routine : null,
+  ].filter((x): x is boolean => x !== null);
+  const close = closestCamps(states).find((s) => s.left > 0);
+  const { challenges, days } = await getChallenges(db);
+  const c = challenges.find((x) => x.month === night.slice(0, 7));
+  const started = night >= start;
+  return {
+    level: lv.level,
+    stage: lv.level <= 5 ? 'Foundation' : lv.level <= 10 ? 'Build' : 'Mastery',
+    intoStage: ((lv.level - 1) % 5) + 1,
+    toNext: lv.toNext,
+    day: started ? Math.round((parseISO(night).getTime() - parseISO(start).getTime()) / 86_400_000) + 1 : null,
+    startsOn: started ? null : format(parseISO(start), 'd MMM'),
+    tonight: { done: checks.filter(Boolean).length, of: checks.length },
+    closest: close
+      ? { area: areaName(close.area.area), left: close.left, unit: close.progress.unit === 'nights' ? (close.left === 1 ? 'night' : 'nights') : close.left === 1 ? 'week' : 'weeks' }
+      : null,
+    challenge: c
+      ? c.kind === 'daily'
+        ? { title: c.title, done: (days[c.id] ?? []).length, of: challengeLength(c) }
+        : { title: c.title, done: c.done_at ? 1 : 0, of: 1 }
+      : null,
+  };
 }
 
 export type DhikrWidgetData = { state: DhikrState; item: DhikrItem; list: DhikrItem[] };

@@ -156,15 +156,35 @@ export function NotificationsScreen() {
       </Card>
 
       <Card style={{ gap: 10 }}>
+        <Eyebrow className="text-ng-emerald">Journey</Eyebrow>
+        <ToggleRow
+          label="Night check-in"
+          hint="What's still open tonight, plus habits not ticked yet. Clears once you check in"
+          value={prefs.journeyNight}
+          onChange={(v) => update({ journeyNight: v })}
+        />
+        {prefs.journeyNight ? <TimeField label="Remind at" value={prefs.journeyNightTime} onChange={(t) => t && update({ journeyNightTime: t })} required /> : null}
+        <ToggleRow label="Don't miss twice" hint="The morning after a night slips: tonight the basics are enough" value={prefs.journeyMissed} onChange={(v) => update({ journeyMissed: v })} />
+        {prefs.journeyMissed ? <TimeField label="Nudge at" value={prefs.journeyMissedTime} onChange={(t) => t && update({ journeyMissedTime: t })} required /> : null}
+        <ToggleRow label="Week closing" hint="Saturday, only if a weekly target still needs taps" value={prefs.journeyWeek} onChange={(v) => update({ journeyWeek: v })} />
+        {prefs.journeyWeek ? <TimeField label="Remind at" value={prefs.journeyWeekTime} onChange={(t) => t && update({ journeyWeekTime: t })} required /> : null}
+      </Card>
+
+      <Card style={{ gap: 10 }}>
         <Eyebrow className="text-ng-emerald">Your day</Eyebrow>
-        <ToggleRow label="Morning brief" hint="Top 3, salah times, anything overdue" value={prefs.brief} onChange={(v) => update({ brief: v })} />
+        <ToggleRow label="Morning brief" hint="Journey day and closest camp, Top 3, salah times" value={prefs.brief} onChange={(v) => update({ brief: v })} />
         {prefs.brief ? <TimeField label="Brief at" value={prefs.briefTime} onChange={(t) => t && update({ briefTime: t })} required /> : null}
         <ToggleRow label="Task reminders" hint='At the "Remind me" time set on a task' value={prefs.tasks} onChange={(v) => update({ tasks: v })} />
         <ToggleRow label="Evening check" hint="Tasks still open today, with Move to tomorrow" value={prefs.overdue} onChange={(v) => update({ overdue: v })} />
         {prefs.overdue ? <TimeField label="Check at" value={prefs.overdueTime} onChange={(t) => t && update({ overdueTime: t })} required /> : null}
-        <ToggleRow label="Habit streaks at risk" hint="If a streak habit isn't logged yet" value={prefs.habits} onChange={(v) => update({ habits: v })} />
-        {prefs.habits ? <TimeField label="Remind at" value={prefs.habitsTime} onChange={(t) => t && update({ habitsTime: t })} required /> : null}
-        <ToggleRow label="Weekly review" hint="Sundays" value={prefs.review} onChange={(v) => update({ review: v })} />
+        <ToggleRow
+          label="Habit streaks at risk"
+          hint={prefs.journeyNight ? 'Listed in the night check-in' : "If a streak habit isn't logged yet"}
+          value={prefs.habits}
+          onChange={(v) => update({ habits: v })}
+        />
+        {prefs.habits && !prefs.journeyNight ? <TimeField label="Remind at" value={prefs.habitsTime} onChange={(t) => t && update({ habitsTime: t })} required /> : null}
+        <ToggleRow label="Your week in numbers" hint="Sundays: the weekly review" value={prefs.review} onChange={(v) => update({ review: v })} />
         {prefs.review ? <TimeField label="Review at" value={prefs.reviewTime} onChange={(t) => t && update({ reviewTime: t })} required /> : null}
       </Card>
 
