@@ -105,7 +105,7 @@ export async function askNotificationPermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-/** Opens Android's battery optimisation list so Ihsan can be set to "Don't optimise". */
+/** Opens Android's battery optimisation list so Sabr can be set to "Don't optimise". */
 export async function openBatterySettings(): Promise<void> {
   try {
     await Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS');

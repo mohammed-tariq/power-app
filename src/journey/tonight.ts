@@ -23,6 +23,28 @@ export function habitStatus(a: Pick<NightAnswers, 'cigs' | 'pmo' | 'hard'>, maxC
   return a.hard ? 'hard' : 'full';
 }
 
+/**
+ * Habits on a night as it counts: anything not logged is no cigarettes and PMO-free (unlogged is a
+ * yes), so only a slip you log brings a number down.
+ */
+export function habitsOn(nights: JourneyNightRow[], day: string): { cigs: number; pmo: boolean; hard: boolean; logged: boolean } {
+  const n = nights.find((x) => x.area === 'habits' && x.day === day);
+  const a = parseJson<Partial<NightAnswers>>(n?.answers_json) ?? {};
+  return { cigs: a.cigs ?? 0, pmo: a.pmo ?? true, hard: a.hard ?? false, logged: !!n };
+}
+
+export const habitsKept = (h: { cigs: number; pmo: boolean }, maxCigs: number) => h.cigs <= maxCigs && h.pmo;
+
+/** Saves a night's cigarettes and PMO answer (tonight or an earlier night you're fixing). */
+export async function saveHabitsNight(
+  db: SQLiteDatabase,
+  day: string,
+  next: { cigs: number; pmo: boolean; hard: boolean },
+  maxCigs: number,
+): Promise<void> {
+  await upsertNight(db, 'habits', day, habitStatus(next, maxCigs), next);
+}
+
 /** What was already answered tonight for an area. */
 export function savedAnswers(nights: JourneyNightRow[], area: AreaKey, day: string): Partial<NightAnswers> {
   return parseJson<Partial<NightAnswers>>(nights.find((n) => n.area === area && n.day === day)?.answers_json) ?? {};

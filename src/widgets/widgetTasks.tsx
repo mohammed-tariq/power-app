@@ -5,18 +5,21 @@ import { requestWidgetUpdate, type WidgetTaskHandler } from 'react-native-androi
 import { getDatabase } from '../db/connection';
 import type { FardPrayerKey } from '../db/types';
 import { planIfStale, planNotifications } from '../notifications/planner';
-import { AskWidget, DhikrWidget, PrayerWidget, ScoreWidget } from './IhsanWidgets';
+import { AskWidget, DhikrWidget, JourneyWidget, LevelWidget, PrayerWidget, TonightWidget } from './IhsanWidgets';
 import {
   getDhikrWidgetData,
   getPrayerWidgetData,
-  getScoreWidgetData,
+  getJourneyWidgetData,
   markPrayedFromWidget,
   nextDhikrFromWidget,
   tapDhikrFromWidget,
 } from './widgetData';
 
-/** Widget names, matching the `react-native-android-widget` plugin entries in app.json. */
-export const WIDGETS = ['NextPrayer', 'AskAi', 'DailyScore', 'Dhikr'] as const;
+/**
+ * Widget names, matching the `react-native-android-widget` plugin entries in app.json. `DailyScore` is the old
+ * score widget's slot, kept so a placed widget still works: it now shows the Journey level.
+ */
+export const WIDGETS = ['NextPrayer', 'AskAi', 'DailyScore', 'Dhikr', 'Journey', 'JourneyTonight'] as const;
 type WidgetName = (typeof WIDGETS)[number];
 
 async function render(name: string): Promise<React.JSX.Element> {
@@ -24,7 +27,11 @@ async function render(name: string): Promise<React.JSX.Element> {
     case 'NextPrayer':
       return <PrayerWidget data={await getPrayerWidgetData().catch(() => null)} />;
     case 'DailyScore':
-      return <ScoreWidget data={await getScoreWidgetData().catch(() => null)} />;
+      return <LevelWidget data={await getJourneyWidgetData().catch(() => null)} />;
+    case 'Journey':
+      return <JourneyWidget data={await getJourneyWidgetData().catch(() => null)} />;
+    case 'JourneyTonight':
+      return <TonightWidget data={await getJourneyWidgetData().catch(() => null)} />;
     case 'Dhikr':
       return <DhikrWidget data={await getDhikrWidgetData().catch(() => null)} />;
     default:
@@ -38,8 +45,8 @@ export const widgetTaskHandler: WidgetTaskHandler = async ({ widgetInfo, widgetA
   if (widgetAction === 'WIDGET_CLICK') {
     if (clickAction === 'MARK_PRAYED' && typeof clickActionData?.key === 'string') {
       await markPrayedFromWidget(clickActionData.key as FardPrayerKey);
-      // The score widget counts prayers too.
-      void refreshWidgets(['DailyScore']);
+      // Deen's night counts prayers too.
+      void refreshWidgets(['Journey', 'JourneyTonight']);
       // Drops the prayer's reminder and late nudge.
       void getDatabase().then(planNotifications).catch(() => undefined);
     } else if (clickAction === 'DHIKR_TAP') await tapDhikrFromWidget();

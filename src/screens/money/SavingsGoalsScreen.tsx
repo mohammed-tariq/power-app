@@ -1,193 +1,231 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { addMonths, format, parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 import { showToast } from '../../components/Dialog';
-import { Button, Card, Eyebrow, IconButton, Muted, ProgressBar, Screen, Tag } from '../../components/ui';
-import { DateField, Field, Sheet, StackHeader } from '../../components/ui/kit';
+import { Button, Card, IconButton, Muted, ProgressBar, Screen } from '../../components/ui';
+import { StackHeader } from '../../components/ui/kit';
 import { useDatabase } from '../../context/DatabaseContext';
-import { COOL_OFF_THRESHOLD_AED, getPurchaseGoals, insertPurchaseGoal, type PurchaseGoalWithSaved } from '../../db/moneyRepos';
+import { insertPurchaseGoal, reorderPurchaseGoals, type PurchaseGoalWithSaved } from '../../db/moneyRepos';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { ng } from '../../theme/nightGarden';
-import { formatMoney, parseAmount } from '../../utils/money';
+import { formatMoney } from '../../utils/money';
 import { useMoneyDisplay } from '../../hooks/useMoneyDisplay';
-import { planFor, STATE_LABEL, type GoalState } from '../../utils/savings';
+import { priceCheckOf, type QueueItem } from '../../utils/savings';
+import { DepositSheet, GoalSheet, IncomeSheet, MonthlySheet, Pill, Timeline, useSavings, whenFor } from './savingsKit';
 
-const STATE_COLOR: Record<GoalState, { color: string; bg: string }> = {
-  funded: { color: ng.bg, bg: ng.emerald },
-  cooling: { color: ng.night, bg: ng.nightBox },
-  behind: { color: '#F8C3AB', bg: '#2A1C12' },
-  on_track: { color: ng.emerald, bg: ng.emeraldSoft },
-  no_date: { color: ng.muted, bg: ng.raised },
-  bought: { color: ng.muted, bg: ng.raised },
-  dropped: { color: ng.faint, bg: ng.raised },
-};
+const FIT = { comfortable: { text: 'Fits', warm: false }, stretch: { text: 'Stretch', warm: true }, too_much: { text: 'Too much', warm: true } } as const;
 
-/** Long-term purchases you're saving for: how much, by when, and whether you're on pace. */
+/** Saving for: one monthly amount fills the list top down; the AI says when each thing can be bought. */
 export function SavingsGoalsScreen() {
   useMoneyDisplay();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { db, ready, revision, bump } = useDatabase();
-  const [goals, setGoals] = useState<PurchaseGoalWithSaved[]>([]);
-  const [adding, setAdding] = useState(false);
+  const { db, bump } = useDatabase();
+  const s = useSavings();
+  const [sheet, setSheet] = useState<'add' | 'monthly' | 'income' | 'deposit' | null>(null);
+  const [reorder, setReorder] = useState(false);
+  const [showSomeday, setShowSomeday] = useState(false);
+  const [showDone, setShowDone] = useState(false);
 
-  const load = useCallback(async () => {
-    if (db) setGoals(await getPurchaseGoals(db));
-  }, [db]);
+  const plan = s.plan;
+  const queue = plan?.queue ?? [];
+  const open = (g: PurchaseGoalWithSaved) => navigation.navigate('SavingsGoal', { id: g.id });
 
-  useEffect(() => {
-    if (ready) void load();
-  }, [ready, revision, load]);
+  const move = async (k: number, by: -1 | 1) => {
+    if (!db) return;
+    const ids = queue.map((q) => q.goal.id);
+    const j = k + by;
+    if (j < 0 || j >= ids.length) return;
+    [ids[k], ids[j]] = [ids[j]!, ids[k]!];
+    await reorderPurchaseGoals(db, ids);
+    bump();
+  };
 
-  const active = goals.filter((g) => g.status === 'saving');
-  const done = goals.filter((g) => g.status !== 'saving');
-  const saved = active.reduce((t, g) => t + g.saved, 0);
-  const total = active.reduce((t, g) => t + g.price, 0);
-  const monthly = active.reduce((t, g) => t + (planFor(g).perMonth ?? 0), 0);
+  const fit = s.advice && !s.stale ? FIT[s.advice.fit] : null;
 
   return (
     <Screen withNav={false}>
       <StackHeader
         title="Saving for"
-        subtitle="Plan big purchases before you make them"
         right={
-          <IconButton accessibilityLabel="Add savings goal" onPress={() => setAdding(true)}>
-            <Ionicons name="add" size={22} color={ng.ink} />
+          <IconButton accessibilityLabel="Add something to save for" onPress={() => setSheet('add')}>
+            <Ionicons name="add" size={22} color={ng.emerald} />
           </IconButton>
         }
       />
 
-      {active.length ? (
-        <Card tone="prayer">
-          <Eyebrow className="text-ng-emerald">Total saved</Eyebrow>
-          <View className="flex-row items-baseline gap-2">
-            <Text className="font-display-bold text-[34px] text-ng-ink">{formatMoney(saved)}</Text>
-            <Muted>of {formatMoney(total, false)}</Muted>
+      {plan && (queue.length || plan.someday.length) ? (
+        <Card style={{ gap: 6 }}>
+          <View className="flex-row items-center justify-between">
+            <Muted className="text-xs">Each month</Muted>
+            {s.thinking ? <ActivityIndicator size="small" color={ng.emerald} /> : fit ? <Pill text={fit.text} warm={fit.warm} /> : null}
           </View>
-          <ProgressBar value={total ? saved / total : 0} height={8} />
-          {monthly > 0 ? <Muted className="text-xs">Put aside about {formatMoney(Math.ceil(monthly))} a month to stay on plan</Muted> : null}
+          <Pressable accessibilityRole="button" accessibilityHint="Change how much you put aside each month" onPress={() => setSheet('monthly')} className="flex-row items-baseline justify-between active:opacity-70">
+            <Text className="font-display-bold text-[26px] text-ng-ink">{plan.monthly ? formatMoney(plan.monthly) : 'Set amount'}</Text>
+            <Muted className="text-xs">{formatMoney(plan.pot)} saved</Muted>
+          </Pressable>
+          {queue.length ? (
+            <Timeline
+              items={queue.map((q) => {
+                const a = s.adviceFor(q.goal.id);
+                const month = a?.verdict === 'now' || q.ready === 'now' ? format(new Date(), 'yyyy-MM') : (a?.buy ?? (q.ready ? q.ready.slice(0, 7) : null));
+                return { key: q.goal.id, month, warm: whenFor(q, a).warm };
+              })}
+            />
+          ) : null}
+          <View className="mt-1 flex-row gap-2">
+            <Button label="Add to savings" size="sm" variant="subtle" className="flex-1" onPress={() => setSheet('deposit')} />
+            <Button label={s.thinking ? 'Thinking…' : 'Ask AI'} size="sm" variant="subtle" className="flex-1" onPress={() => void s.ask()} />
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => setSheet('income')} hitSlop={6}>
+            <Text className="font-inter text-[12px] text-ng-emerald">
+              {s.income ? `Income ${formatMoney(s.income.salary + s.income.other, false)} · ${s.fixed.length} fixed cost${s.fixed.length === 1 ? '' : 's'} · Edit` : 'Add your income and fixed costs'}
+            </Text>
+          </Pressable>
         </Card>
-      ) : (
+      ) : plan ? (
         <Card>
-          <Text className="font-inter-semibold text-[15px] text-ng-ink">Nothing planned yet</Text>
-          <Muted className="leading-5">
-            Add something you want to buy, like a new phone, a car or Umrah, with the price and when you want it. You’ll see how much
-            to put aside each month. Anything over {formatMoney(COOL_OFF_THRESHOLD_AED)} gets a 7-day cooling-off before you buy.
-          </Muted>
-          <Button label="Add a savings goal" onPress={() => setAdding(true)} />
+          <Text className="font-inter-semibold text-[15px] text-ng-ink">What are you saving for?</Text>
+          <Muted className="leading-5">Add what you want to buy. The AI looks at your spending, loans and balances, and tells you when you can afford each one.</Muted>
+          <Button label="Add something" onPress={() => setSheet('add')} />
         </Card>
-      )}
-
-      {active.map((g) => (
-        <GoalCard key={g.id} goal={g} onPress={() => navigation.navigate('SavingsGoal', { id: g.id })} />
-      ))}
-
-      {done.length ? (
-        <>
-          <Eyebrow className="mt-2 text-ng-muted">Done</Eyebrow>
-          {done.map((g) => (
-            <GoalCard key={g.id} goal={g} onPress={() => navigation.navigate('SavingsGoal', { id: g.id })} />
-          ))}
-        </>
       ) : null}
 
-      <AddGoalSheet
-        visible={adding}
-        onClose={() => setAdding(false)}
-        onSave={async (input) => {
+      {s.advice?.roadmap?.length && !s.stale ? (
+        <Card style={{ gap: 8, borderColor: ng.emeraldLine }}>
+          <Text className="font-inter-semibold text-[12px] text-ng-emerald">✦ Your path</Text>
+          {s.advice.roadmap.map((r, k) => (
+            <View key={k} className="flex-row gap-3">
+              <Text className="w-[64px] font-inter-semibold text-[12.5px] text-ng-muted">{r.when}</Text>
+              <Text className="flex-1 font-inter text-[13.5px] leading-[19px] text-ng-ink">{r.step}</Text>
+            </View>
+          ))}
+          {s.advice.summary ? <Muted className="pt-1 text-xs leading-[17px]">{s.advice.summary}</Muted> : null}
+        </Card>
+      ) : null}
+
+      {queue.length ? (
+        <View>
+          <View className="flex-row items-center justify-between pb-1">
+            <Muted className="text-xs uppercase tracking-[1px]">In order</Muted>
+            {queue.length > 1 ? (
+              <Pressable accessibilityRole="button" onPress={() => setReorder(!reorder)} hitSlop={8}>
+                <Text className="font-inter-semibold text-[12.5px] text-ng-emerald">{reorder ? 'Done' : 'Reorder'}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {queue.map((q, k) => (
+            <Row key={q.goal.id} q={q} when={whenFor(q, s.adviceFor(q.goal.id))} reorder={reorder} onPress={() => open(q.goal)} onMove={(by) => void move(k, by)} first={k === 0} last={k === queue.length - 1} />
+          ))}
+        </View>
+      ) : null}
+
+      {plan?.someday.length ? (
+        <View>
+          <Pressable accessibilityRole="button" onPress={() => setShowSomeday(!showSomeday)} className="flex-row items-center gap-1 py-1">
+            <Muted className="text-xs uppercase tracking-[1px]">Someday · {plan.someday.length}</Muted>
+            <Ionicons name={showSomeday ? 'chevron-up' : 'chevron-down'} size={13} color={ng.muted} />
+          </Pressable>
+          {showSomeday
+            ? plan.someday.map((g) => (
+                <Pressable key={g.id} accessibilityRole="button" onPress={() => open(g)} className="flex-row items-center justify-between border-b border-ng-line py-3 active:opacity-70">
+                  <Text className="font-inter text-[14.5px] text-ng-muted">{g.title}</Text>
+                  <Text className="font-inter-semibold text-[12.5px] text-ng-emerald">Plan it</Text>
+                </Pressable>
+              ))
+            : null}
+        </View>
+      ) : null}
+
+      {plan?.done.length ? (
+        <View>
+          <Pressable accessibilityRole="button" onPress={() => setShowDone(!showDone)} className="flex-row items-center gap-1 py-1">
+            <Muted className="text-xs uppercase tracking-[1px]">Bought or dropped · {plan.done.length}</Muted>
+            <Ionicons name={showDone ? 'chevron-up' : 'chevron-down'} size={13} color={ng.muted} />
+          </Pressable>
+          {showDone
+            ? plan.done.map((g) => (
+                <Pressable key={g.id} accessibilityRole="button" onPress={() => open(g)} className="flex-row items-center justify-between border-b border-ng-line py-3 active:opacity-70">
+                  <Text className="font-inter text-[14.5px] text-ng-faint">{g.title}</Text>
+                  <Muted className="text-xs">{g.status === 'bought' ? 'Bought' : 'Dropped'}</Muted>
+                </Pressable>
+              ))
+            : null}
+        </View>
+      ) : null}
+
+      <GoalSheet
+        visible={sheet === 'add'}
+        onClose={() => setSheet(null)}
+        plan={plan}
+        onSave={async (d) => {
           if (!db) return;
-          await insertPurchaseGoal(db, input);
+          await insertPurchaseGoal(db, { ...d, price_check: d.price_check, need: d.need });
           bump();
-          setAdding(false);
-          showToast(`Saving for ${input.title}`);
+          setSheet(null);
+          showToast(`Added ${d.title}`);
         }}
       />
+      {plan && s.goals ? <MonthlySheet visible={sheet === 'monthly'} onClose={() => setSheet(null)} goals={s.goals} plan={plan} advice={s.advice} /> : null}
+      {plan ? <DepositSheet visible={sheet === 'deposit'} onClose={() => setSheet(null)} plan={plan} /> : null}
+      <IncomeSheet visible={sheet === 'income'} onClose={() => setSheet(null)} onSaved={() => void s.reload()} />
     </Screen>
   );
 }
 
-function GoalCard({ goal, onPress }: { goal: PurchaseGoalWithSaved; onPress: () => void }) {
-  const p = planFor(goal);
-  const c = STATE_COLOR[p.state];
-  const faded = goal.status !== 'saving';
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} className={`active:opacity-80 ${faded ? 'opacity-60' : ''}`}>
-      <Card>
-        <View className="flex-row items-start gap-3">
-          <View className="flex-1 gap-0.5">
-            <Text className="font-inter-semibold text-base text-ng-ink">{goal.title}</Text>
-            <Muted className="text-xs">
-              {goal.target_date ? `By ${format(parseISO(goal.target_date), 'd MMM yyyy')}` : 'No target date'}
-              {p.perMonth && goal.status === 'saving' ? ` · ${formatMoney(Math.ceil(p.perMonth))}/month` : ''}
-            </Muted>
-          </View>
-          <Tag label={STATE_LABEL[p.state]} color={c.color} bg={c.bg} />
-        </View>
-        <ProgressBar value={p.pct} color={p.state === 'behind' ? '#F08A5D' : ng.emerald} height={6} />
-        <View className="flex-row justify-between">
-          <Text className="font-inter-medium text-[13px] text-ng-ink">{formatMoney(goal.saved)} saved</Text>
-          <Muted className="text-xs">{p.left > 0 ? `${formatMoney(p.left)} to go` : `of ${formatMoney(goal.price)}`}</Muted>
-        </View>
-      </Card>
-    </Pressable>
-  );
-}
-
-export function AddGoalSheet({
-  visible,
-  onClose,
-  onSave,
-  initial,
+function Row({
+  q,
+  when,
+  reorder,
+  onPress,
+  onMove,
+  first,
+  last,
 }: {
-  visible: boolean;
-  onClose: () => void;
-  onSave: (v: { title: string; price: number; target_date: string | null; saved: number; notes: string | null }) => void | Promise<void>;
-  initial?: { title: string; price: number; target_date: string | null; notes: string | null };
+  q: QueueItem;
+  when: { text: string; warm: boolean };
+  reorder: boolean;
+  onPress: () => void;
+  onMove: (by: -1 | 1) => void;
+  first: boolean;
+  last: boolean;
 }) {
-  const [title, setTitle] = useState('');
-  const [price, setPrice] = useState('');
-  const [saved, setSaved] = useState('');
-  const [date, setDate] = useState<string | null>(null);
-  const [notes, setNotes] = useState('');
-
-  useEffect(() => {
-    if (!visible) return;
-    setTitle(initial?.title ?? '');
-    setPrice(initial ? String(initial.price) : '');
-    setSaved('');
-    setDate(initial ? initial.target_date : format(addMonths(new Date(), 6), 'yyyy-MM-dd'));
-    setNotes(initial?.notes ?? '');
-  }, [visible, initial]);
-
-  const ok = title.trim() && parseAmount(price) > 0;
+  const g = q.goal;
+  const pc = priceCheckOf(g);
+  const drop = pc?.best && pc.best < g.price ? g.price - pc.best : 0;
+  const bits = [formatMoney(g.price), g.need == null ? null : g.need ? 'need' : 'want'].filter(Boolean).join(' · ');
   return (
-    <Sheet visible={visible} onClose={onClose}>
-      <Text className="font-display text-xl text-ng-ink">{initial ? 'Edit goal' : 'New savings goal'}</Text>
-      <Field label="What do you want to buy?" value={title} onChangeText={setTitle} placeholder="iPhone 17 Pro" autoFocus={!initial} />
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Field label="Price (AED)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="5,099" />
-        </View>
-        {!initial ? (
-          <View className="flex-1">
-            <Field label="Already saved" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" />
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={reorder} className="border-b border-ng-line py-3 active:opacity-70">
+      <View className="flex-row items-center gap-2">
+        <Text className="flex-1 font-inter-medium text-[15px] text-ng-ink" numberOfLines={1}>
+          {g.title}
+        </Text>
+        {reorder ? (
+          <View className="flex-row gap-1">
+            <IconButton accessibilityLabel={`Move ${g.title} up`} onPress={() => onMove(-1)} disabled={first}>
+              <Ionicons name="arrow-up" size={16} color={first ? ng.faint : ng.ink} />
+            </IconButton>
+            <IconButton accessibilityLabel={`Move ${g.title} down`} onPress={() => onMove(1)} disabled={last}>
+              <Ionicons name="arrow-down" size={16} color={last ? ng.faint : ng.ink} />
+            </IconButton>
           </View>
-        ) : null}
+        ) : (
+          <Pill text={when.text} warm={when.warm} />
+        )}
       </View>
-      <DateField label="When do you want to buy it?" value={date} onChange={setDate} minimumDate={new Date()} />
-      <Field label="Note or link (optional)" value={notes} onChangeText={setNotes} placeholder="Colour, store, link…" />
-      <Button
-        label={initial ? 'Save' : 'Start saving'}
-        disabled={!ok}
-        variant={ok ? 'primary' : 'subtle'}
-        className="h-12"
-        onPress={() =>
-          void onSave({ title: title.trim(), price: parseAmount(price), target_date: date, saved: parseAmount(saved), notes: notes.trim() || null })
-        }
-      />
-    </Sheet>
+      <Text className="mt-0.5 font-inter text-[12px] text-ng-muted" numberOfLines={1}>
+        {bits}
+        {drop > 0 ? <Text style={{ color: ng.emerald }}>{` · ${formatMoney(drop, false)} cheaper online`}</Text> : null}
+        {q.late && g.target_date ? <Text style={{ color: ng.amber }}>{` · wanted ${format(parseISO(g.target_date), 'MMM')}`}</Text> : null}
+      </Text>
+      {q.covered > 0 && q.covered < g.price ? (
+        <View className="mt-2">
+          <ProgressBar value={q.covered / g.price} height={4} />
+        </View>
+      ) : null}
+    </Pressable>
   );
 }

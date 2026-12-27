@@ -7,13 +7,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { addDays, differenceInCalendarDays, endOfDay, format, isToday, isTomorrow } from 'date-fns';
 
-import {
-  BeadsIcon,
-  CheckIcon,
-  NoteIcon,
-  TimerIcon,
-  WalletIcon,
-} from '../../components/icons';
+import { CheckIcon } from '../../components/icons';
 import { Button, Card, Eyebrow, Muted, Screen, SectionTitle } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
 import { useExpenseQuickAdd } from '../../context/ExpenseQuickAddContext';
@@ -21,7 +15,6 @@ import { clearFardPrayer, getFardPrayersInRange, upsertFardPrayer } from '../../
 import { getHabitLogs, getHabits, getTasks, insertNoteNode, setTaskCompleted, updateTask } from '../../db/repos';
 import type { FardPrayerKey, FardPrayerLogRow, HabitLogRow, HabitRow, TaskRow } from '../../db/types';
 import type { MainTabParamList, RootStackParamList } from '../../navigation/RootNavigator';
-import { getReflections, upsertReflection } from '../../db/routineRepos';
 import { loadDailyVerse, type DailyVerse } from '../../services/dailyVerse';
 import {
   FARD_ORDER,
@@ -29,18 +22,22 @@ import {
   findNextPrayer,
   formatCountdown,
   formatHijri,
-  formatShortTime,
   formatTime,
   loadPrayerDays,
   type PrayerDay,
 } from '../../services/prayerTimes';
-import { getDisplayName, initialsOf } from '../../services/profile';
+import { getDisplayName } from '../../services/profile';
 import { fonts, ng } from '../../theme/nightGarden';
-import { fajrOnTimeStreak, habitStreakDays } from '../../utils/streaks';
+import { habitStreakDays } from '../../utils/streaks';
 import { isTaskDoneToday, isTaskOpenOrDoneToday, isTaskOverdue, pickTopHomeTasks } from '../../utils/taskExpiry';
 import { describeRepeat, taskRepeat } from '../../utils/taskRepeat';
 import { AddTaskSheet } from '../plan/AddTaskSheet';
 import { StandingCard } from '../journey/StandingCard';
+import { ProfileButton } from '../../components/ProfileButton';
+import { KeepInTouchCard } from '../keepintouch/KeepInTouchCard';
+import { LearningCard } from './LearningCard';
+import { NetWorthTicker } from './NetWorthTicker';
+import { QuickTiles } from './QuickTiles';
 import { DailyQuoteCard } from './DailyQuoteCard';
 import { StreakTicker } from '../../components/StreakTicker';
 
@@ -51,14 +48,6 @@ type Nav = CompositeNavigationProp<
 
 const dayKey = (d: Date) => format(d, 'yyyy-MM-dd');
 const isPrayed = (r?: FardPrayerLogRow) => r?.status === 'on_time' || r?.status === 'late';
-
-const MOOD_FACES: { v: number; label: string; icon: React.ComponentProps<typeof Ionicons>['name']; color: string }[] = [
-  { v: 1, label: 'Very hard day', icon: 'thunderstorm-outline', color: '#C98B7A' },
-  { v: 2, label: 'Hard day', icon: 'rainy-outline', color: '#C9B07A' },
-  { v: 3, label: 'Okay day', icon: 'cloud-outline', color: ng.muted },
-  { v: 4, label: 'Good day', icon: 'partly-sunny-outline', color: '#5FBF8E' },
-  { v: 5, label: 'Great day', icon: 'sunny-outline', color: ng.emerald },
-];
 
 type HabitWithStreak = { habit: HabitRow; logs: HabitLogRow[]; streak: number };
 
@@ -78,7 +67,6 @@ export function TodayScreen() {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [habits, setHabits] = useState<HabitWithStreak[]>([]);
   const [verse, setVerse] = useState<DailyVerse | null>(null);
-  const [todayMood, setTodayMood] = useState<number | null>(null);
 
   const today = dayKey(new Date(now));
 
@@ -91,8 +79,6 @@ export function TodayScreen() {
       getHabits(db),
     ]);
     setPrayerLogs(logs);
-    const refl = await getReflections(db, dayKey(new Date()), dayKey(new Date()));
-    setTodayMood(refl[0]?.mood ?? null);
     setTasks(pickTopHomeTasks(taskRows.filter(isTaskOpenOrDoneToday), 3));
     const withLogs = await Promise.all(
       habitRows.map(async (habit) => {
@@ -187,12 +173,6 @@ export function TodayScreen() {
     bump();
   };
 
-  const reflect = async (mood: number) => {
-    if (!db) return;
-    await upsertReflection(db, today, mood);
-    bump();
-  };
-
   const moveToToday = async (t: TaskRow) => {
     if (!db) return;
     await updateTask(db, t.id, { expiry_kind: 'today', due_at: endOfDay(new Date()).getTime() });
@@ -205,10 +185,8 @@ export function TodayScreen() {
     bump();
   };
 
-  const fajrStreak = fajrOnTimeStreak(prayerLogs, new Date(now));
 
   const hijri = formatHijri(prayerDays?.today.hijri ?? null);
-  const initials = initialsOf(name);
   const firstName = name.split(/\s+/)[0];
 
   return (
@@ -224,39 +202,36 @@ export function TodayScreen() {
             Assalamu alaikum{firstName ? `,\n${firstName}` : ''}
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Profile and settings"
-          onPress={() => navigation.navigate('Profile')}
-          className="h-11 w-11 items-center justify-center rounded-full border border-ng-line bg-ng-card active:opacity-80"
-        >
-          {initials ? (
-            <Text className="font-inter-semibold text-sm text-ng-ink">{initials}</Text>
-          ) : (
-            <Ionicons name="person-outline" size={20} color={ng.ink} />
-          )}
-        </Pressable>
+        <ProfileButton />
       </View>
 
-      {/* Next prayer */}
-      <Card tone="prayer" accessibilityLabel="Next prayer" style={{ gap: 16 }}>
-        <View className="flex-row items-end justify-between">
-          <View className="flex-1 gap-0.5">
+      {/* Next prayer: just the next one; the day's five live in Deen. */}
+      <Card tone="prayer" accessibilityLabel="Next prayer" style={{ paddingVertical: 14 }}>
+        <View className="flex-row items-center justify-between gap-3">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens Deen"
+            onPress={() => navigation.navigate('Main', { screen: 'Spiritual' })}
+            className="flex-1 gap-0.5"
+          >
             <Eyebrow>Next prayer</Eyebrow>
             {next ? (
               <>
-                <Text className="font-display text-[30px] text-ng-ink">{next.name}</Text>
-                <Muted className="text-sm">
-                  in {formatCountdown(next.at - now)} · {formatTime(next.at)}
-                  {next.tomorrow ? ' tomorrow' : ''}
-                </Muted>
+                <Text className="font-display text-[22px] text-ng-ink">
+                  {next.name} <Text className="font-inter text-[14px] text-ng-muted">{formatTime(next.at)}{next.tomorrow ? ' tomorrow' : ''}</Text>
+                </Text>
+                {fajrOpen && sunrise ? (
+                  <Text className="font-inter-semibold text-xs text-ng-amber">Fajr ends in {formatCountdown(sunrise.at - now)}</Text>
+                ) : (
+                  <Muted className="text-xs">in {formatCountdown(next.at - now)}</Muted>
+                )}
               </>
             ) : (
               <Muted className="mt-1 text-sm">
                 {prayerLoadFailed ? 'Connect once to download prayer times.' : 'Loading prayer times…'}
               </Muted>
             )}
-          </View>
+          </Pressable>
           {pending && pendingName ? (
             <Button
               label={`Mark ${pendingName}`}
@@ -266,53 +241,10 @@ export function TodayScreen() {
             />
           ) : null}
         </View>
-        <View className="flex-row gap-2">
-          {FARD_ORDER.map((p) => {
-            const on = isPrayed(todayLogs[p.key]);
-            const isNext = !on && next?.key === p.key && !next.tomorrow;
-            const time = prayerDays ? formatShortTime(prayerDays.today.times[p.key]) : '--';
-            return (
-              <Pressable
-                key={p.key}
-                accessibilityRole="button"
-                accessibilityLabel={`${p.name}${on ? ' prayed' : ' not yet prayed'}`}
-                onPress={() => void togglePrayer(p.key)}
-                className="h-[52px] flex-1 items-center justify-center gap-0.5 rounded-[14px] active:opacity-80"
-                style={
-                  on
-                    ? { backgroundColor: ng.emerald, borderWidth: 1, borderColor: ng.emerald }
-                    : isNext
-                      ? { borderWidth: 1.5, borderColor: ng.amber }
-                      : { backgroundColor: ng.bg, borderWidth: 1, borderColor: ng.line }
-                }
-              >
-                <Text
-                  style={{ fontFamily: fonts.interSemibold, fontSize: 12, color: on ? ng.bg : isNext ? ng.amber : ng.muted }}
-                >
-                  {p.short}
-                </Text>
-                <Text
-                  style={{ fontFamily: fonts.inter, fontSize: 11, opacity: 0.8, color: on ? ng.bg : isNext ? ng.amber : ng.muted }}
-                >
-                  {time}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        {sunrise ? (
-          <View className="-mt-1 flex-row items-center gap-1.5" accessibilityLabel={`Sunrise ${formatTime(sunrise.at)}`}>
-            <Ionicons name="sunny-outline" size={14} color={ng.muted} />
-            <Muted className="flex-1 text-xs">
-              Sunrise {formatTime(sunrise.at)}
-              {sunrise.tomorrow ? ' tomorrow' : ''}
-            </Muted>
-            {fajrOpen ? (
-              <Text className="font-inter-semibold text-xs text-ng-amber">Fajr ends in {formatCountdown(sunrise.at - now)}</Text>
-            ) : null}
-          </View>
-        ) : null}
       </Card>
+
+      {/* Net worth, stock-app style */}
+      <NetWorthTicker />
 
       <StandingCard />
       <DailyQuoteCard />
@@ -349,35 +281,27 @@ export function TodayScreen() {
         </View>
       </View>
 
-      {/* Streaks */}
-      <View className="gap-2.5" accessibilityLabel="Habit streaks">
-        <SectionTitle action="Habits" onAction={() => navigation.navigate('Streaks')}>
-          Streaks
-        </SectionTitle>
-        <StreakTicker
-          items={[
-            { key: 'fajr', label: 'Fajr on time', days: fajrStreak, color: ng.amber },
-            ...[...habits].sort((x, y) => y.streak - x.streak).map((h) => ({ key: h.habit.id, label: h.habit.title, days: h.streak, color: ng.emerald })),
-          ]}
-          onPress={() => navigation.navigate('Streaks')}
-        />
-      </View>
+      {/* Keep in touch: only while someone's due */}
+      <KeepInTouchCard />
 
-      {/* Quick actions */}
-      <View className="flex-row gap-2.5" accessibilityLabel="Quick actions">
-        <QuickAction label="Dhikr" onPress={() => navigation.navigate('Spiritual')}>
-          <BeadsIcon color={ng.amber} />
-        </QuickAction>
-        <QuickAction label="Focus" onPress={() => navigation.navigate('GoalsTasks', { screen: 'Focus' })}>
-          <TimerIcon color={ng.emerald} />
-        </QuickAction>
-        <QuickAction label="Expense" onPress={() => openQuickAdd()}>
-          <WalletIcon color={ng.emerald} />
-        </QuickAction>
-        <QuickAction label="Note" onPress={() => void quickNote()}>
-          <NoteIcon color={ng.emerald} />
-        </QuickAction>
-      </View>
+      {/* Learning: ongoing courses, study 25 minutes, tick what got done */}
+      <LearningCard />
+
+      {/* Streaks (prayers, cigarettes and PMO live in Journey) */}
+      {habits.length ? (
+        <View className="gap-2.5" accessibilityLabel="Habit streaks">
+          <SectionTitle action="Habits" onAction={() => navigation.navigate('Streaks')}>
+            Streaks
+          </SectionTitle>
+          <StreakTicker
+            items={[...habits].sort((x, y) => y.streak - x.streak).map((h) => ({ key: h.habit.id, label: h.habit.title, days: h.streak, color: ng.emerald }))}
+            onPress={() => navigation.navigate('Streaks')}
+          />
+        </View>
+      ) : null}
+
+      {/* Quick actions: four shortcuts, long-press to swap */}
+      <QuickTiles onExpense={() => openQuickAdd()} onNote={() => void quickNote()} />
 
       {/* Verse */}
       {verse ? (
@@ -418,32 +342,6 @@ export function TodayScreen() {
           </View>
         </Card>
       ) : null}
-
-      {/* Reflection: one tap a day; feeds the weekly review */}
-      <Card accessibilityLabel="How was today?" style={{ gap: 12, padding: 16 }}>
-        <View className="flex-row items-center justify-between">
-          <Text className="font-inter-semibold text-[15px] text-ng-ink">How was today?</Text>
-          <Muted className="text-xs">{todayMood != null ? 'Saved · tap to change' : 'One tap'}</Muted>
-        </View>
-        <View className="flex-row gap-2">
-          {MOOD_FACES.map((f) => {
-            const on = todayMood === f.v;
-            return (
-              <Pressable
-                key={f.v}
-                accessibilityRole="button"
-                accessibilityLabel={f.label}
-                accessibilityState={{ selected: on }}
-                onPress={() => void reflect(f.v)}
-                className="h-12 flex-1 items-center justify-center rounded-[14px]"
-                style={on ? { backgroundColor: f.color } : { backgroundColor: ng.bg, borderWidth: 1, borderColor: ng.line }}
-              >
-                <Ionicons name={f.icon} size={22} color={on ? ng.bg : f.color} />
-              </Pressable>
-            );
-          })}
-        </View>
-      </Card>
 
       <AddTaskSheet visible={adding} onClose={() => setAdding(false)} />
     </Screen>

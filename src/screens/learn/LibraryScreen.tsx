@@ -220,7 +220,7 @@ function AddSourceSheet({ visible, onClose, onAdded }: { visible: boolean; onClo
           autoCapitalize="none"
           keyboardType="url"
           placeholder="Article or YouTube link"
-          hint="YouTube works too: Ihsan reads the video’s transcript."
+          hint="YouTube works too: Sabr reads the video’s transcript."
         />
       ) : null}
       {source === 'pdf' ? <Muted className="text-xs">PDF analysis needs Claude as the provider. The file stays on this phone; the summary syncs.</Muted> : null}

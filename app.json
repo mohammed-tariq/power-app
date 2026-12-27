@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Ihsan",
+    "name": "Sabr",
     "slug": "power-app",
     "scheme": "ihsan",
     "version": "1.0.0",
@@ -36,7 +36,21 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.USE_EXACT_ALARM",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_OXYGEN_SATURATION",
+        "android.permission.health.READ_RESPIRATORY_RATE",
+        "android.permission.health.READ_VO2_MAX",
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+        "android.permission.health.READ_HEALTH_DATA_HISTORY"
       ]
     },
     "web": {
@@ -60,8 +74,8 @@
             },
             {
               "name": "AskAi",
-              "label": "Ask Ihsan",
-              "description": "One tap into Ask AI",
+              "label": "Ask Sabr",
+              "description": "One tap into Ask AI, or the mic to talk",
               "minWidth": "250dp",
               "minHeight": "56dp",
               "targetCellWidth": 4,
@@ -69,9 +83,31 @@
               "resizeMode": "horizontal"
             },
             {
+              "name": "Journey",
+              "label": "Journey",
+              "description": "Your level, tonight's check-in, closest camp and challenge",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "JourneyTonight",
+              "label": "Tonight",
+              "description": "Tonight's check-in at a glance",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
               "name": "DailyScore",
-              "label": "Daily score",
-              "description": "Today's score with prayers, habits and tasks",
+              "label": "Journey level",
+              "description": "Your Journey level and stage",
               "minWidth": "110dp",
               "minHeight": "140dp",
               "targetCellWidth": 2,
@@ -97,8 +133,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Ihsan to attach photos to tasks and Ask AI.",
-          "cameraPermission": "Allow Ihsan to take a photo to send to Ask AI, e.g. a receipt."
+          "photosPermission": "Allow Sabr to attach photos to tasks and Ask AI.",
+          "cameraPermission": "Allow Sabr to take a photo to send to Ask AI, e.g. a receipt."
         }
       ],
       "@react-native-community/datetimepicker",
@@ -112,8 +148,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow Ihsan to use the microphone so you can talk to Ask AI.",
-          "speechRecognitionPermission": "Allow Ihsan to turn your speech into text for Ask AI.",
+          "microphonePermission": "Allow Sabr to use the microphone so you can talk to Ask AI.",
+          "speechRecognitionPermission": "Allow Sabr to turn your speech into text for Ask AI.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]
@@ -125,7 +161,9 @@
           "icon": "./assets/notification-icon.png",
           "color": "#3DD68C"
         }
-      ]
+      ],
+      "expo-background-task",
+      "react-native-health-connect"
     ],
     "extra": {
       "eas": {

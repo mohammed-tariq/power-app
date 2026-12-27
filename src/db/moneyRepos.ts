@@ -6,6 +6,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 export type PurchaseGoalStatus = 'saving' | 'bought' | 'dropped';
 
+/** Roughly when: ASAP and "when I can" just queue; "date" has a target; "someday" waits off the plan. */
+export type PurchaseTiming = 'asap' | 'date' | 'whenever' | 'someday';
+
+/** The last web price check, kept on the goal. */
+export type PriceCheck = { at: number; product: string | null; best: number | null; stores: { store: string; price: number }[] };
+
 export type PurchaseGoalRow = {
   id: string;
   title: string;
@@ -15,6 +21,15 @@ export type PurchaseGoalRow = {
   link: string | null;
   notes: string | null;
   status: PurchaseGoalStatus;
+  /** Place in the queue (lower first); null for old rows, which sort by created_at. */
+  sort_order: number | null;
+  timing: PurchaseTiming;
+  /** 1 need, 0 want, null not said. */
+  need: number | null;
+  /** JSON PriceCheck. */
+  price_check: string | null;
+  /** Price alert: tell the user when a check finds it below this (AED). */
+  watch_below: number | null;
   /** Big purchases wait a few days before "buy" is suggested (yyyy-MM-dd). */
   cool_off_until: string | null;
   bought_at: number | null;
@@ -32,21 +47,48 @@ export async function getPurchaseGoals(db: SQLiteDatabase): Promise<PurchaseGoal
   return db.getAllAsync<PurchaseGoalWithSaved>(
     `SELECT g.*, COALESCE((SELECT SUM(amount) FROM purchase_contributions c WHERE c.goal_id = g.id), 0) AS saved
      FROM purchase_goals g
-     ORDER BY CASE g.status WHEN 'saving' THEN 0 WHEN 'bought' THEN 1 ELSE 2 END, COALESCE(g.target_date, '9999') ASC, g.created_at ASC`,
+     ORDER BY CASE g.status WHEN 'saving' THEN 0 WHEN 'bought' THEN 1 ELSE 2 END, COALESCE(g.sort_order, g.created_at) ASC, g.created_at ASC`,
   );
 }
 
 export async function insertPurchaseGoal(
   db: SQLiteDatabase,
-  input: { title: string; price: number; target_date?: string | null; link?: string | null; notes?: string | null; saved?: number },
+  input: {
+    title: string;
+    price: number;
+    target_date?: string | null;
+    link?: string | null;
+    notes?: string | null;
+    saved?: number;
+    timing?: PurchaseTiming;
+    need?: boolean | null;
+    price_check?: PriceCheck | null;
+  },
 ): Promise<string> {
   const id = Crypto.randomUUID();
   const t = Date.now();
   const coolOff = input.price > COOL_OFF_THRESHOLD_AED ? format(addDays(new Date(), COOL_OFF_DAYS), 'yyyy-MM-dd') : null;
+  // New items join the end of the queue.
+  const last = await db.getFirstAsync<{ m: number | null }>("SELECT MAX(COALESCE(sort_order, created_at)) AS m FROM purchase_goals WHERE status = 'saving'");
+  const order = Math.max(t, (last?.m ?? 0) + 1);
   await db.runAsync(
-    `INSERT INTO purchase_goals (id, title, price, target_date, link, notes, status, cool_off_until, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'saving', ?, ?, ?)`,
-    [id, input.title, input.price, input.target_date ?? null, input.link ?? null, input.notes ?? null, coolOff, t, t],
+    `INSERT INTO purchase_goals (id, title, price, target_date, link, notes, status, cool_off_until, sort_order, timing, need, price_check, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'saving', ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      input.title,
+      input.price,
+      input.timing === 'date' || !input.timing ? (input.target_date ?? null) : null,
+      input.link ?? null,
+      input.notes ?? null,
+      coolOff,
+      order,
+      input.timing ?? (input.target_date ? 'date' : 'whenever'),
+      input.need == null ? null : input.need ? 1 : 0,
+      input.price_check ? JSON.stringify(input.price_check) : null,
+      t,
+      t,
+    ],
   );
   if (input.saved && input.saved > 0) await addContribution(db, id, input.saved, 'Already saved');
   return id;
@@ -55,18 +97,56 @@ export async function insertPurchaseGoal(
 export async function updatePurchaseGoal(
   db: SQLiteDatabase,
   id: string,
-  patch: Partial<Pick<PurchaseGoalRow, 'title' | 'price' | 'target_date' | 'link' | 'notes' | 'status'>>,
+  patch: Partial<Pick<PurchaseGoalRow, 'title' | 'price' | 'target_date' | 'link' | 'notes' | 'status' | 'sort_order' | 'timing' | 'need' | 'price_check' | 'watch_below'>>,
 ): Promise<void> {
   const cur = await db.getFirstAsync<PurchaseGoalRow>('SELECT * FROM purchase_goals WHERE id = ?', [id]);
   if (!cur) return;
   const n = { ...cur, ...patch };
+  // A big price set later still gets its cooling-off week.
+  const coolOff = !cur.cool_off_until && n.price > COOL_OFF_THRESHOLD_AED ? format(addDays(new Date(), COOL_OFF_DAYS), 'yyyy-MM-dd') : cur.cool_off_until;
   await db.runAsync(
-    `UPDATE purchase_goals SET title = ?, price = ?, target_date = ?, link = ?, notes = ?, status = ?, bought_at = ?, updated_at = ? WHERE id = ?`,
-    [n.title, n.price, n.target_date, n.link, n.notes, n.status, n.status === 'bought' ? (cur.bought_at ?? Date.now()) : null, Date.now(), id],
+    `UPDATE purchase_goals SET title = ?, price = ?, target_date = ?, link = ?, notes = ?, status = ?, bought_at = ?, sort_order = ?, timing = ?, need = ?,
+       price_check = ?, watch_below = ?, cool_off_until = ?, updated_at = ? WHERE id = ?`,
+    [
+      n.title,
+      n.price,
+      n.target_date,
+      n.link,
+      n.notes,
+      n.status,
+      n.status === 'bought' ? (cur.bought_at ?? Date.now()) : null,
+      n.sort_order,
+      n.timing ?? 'date',
+      n.need,
+      n.price_check,
+      n.watch_below ?? null,
+      coolOff,
+      Date.now(),
+      id,
+    ],
   );
 }
 
+/** Saves a new queue order (ids first to last). */
+export async function reorderPurchaseGoals(db: SQLiteDatabase, ids: string[]): Promise<void> {
+  const t = Date.now();
+  for (let k = 0; k < ids.length; k++) await db.runAsync('UPDATE purchase_goals SET sort_order = ?, updated_at = ? WHERE id = ?', [k + 1, t, ids[k]!]);
+}
+
+/** Every deposit ever made (one shared pot); bought items take their price back out of it. */
+export async function getAllContributions(db: SQLiteDatabase): Promise<ContributionRow[]> {
+  return db.getAllAsync<ContributionRow>('SELECT * FROM purchase_contributions ORDER BY at DESC');
+}
+
 export async function deletePurchaseGoal(db: SQLiteDatabase, id: string): Promise<void> {
+  // Deposits belong to the shared pot: hand them to another goal so they aren't lost with this one.
+  const other = await db.getFirstAsync<{ id: string }>('SELECT id FROM purchase_goals WHERE id != ? ORDER BY CASE status WHEN \'saving\' THEN 0 ELSE 1 END LIMIT 1', [id]);
+  if (other) {
+    await db.runAsync('UPDATE purchase_contributions SET goal_id = ? WHERE goal_id = ?', [other.id, id]);
+    // A bought item's price came out of the pot; keep it out once the item itself is gone.
+    const cur = await db.getFirstAsync<PurchaseGoalRow>('SELECT * FROM purchase_goals WHERE id = ?', [id]);
+    if (cur?.status === 'bought') await addContribution(db, other.id, -cur.price, `Spent on ${cur.title}`);
+  }
   await db.runAsync('DELETE FROM purchase_goals WHERE id = ?', [id]);
 }
 
@@ -205,9 +285,32 @@ export type AssetRow = {
   amount: number;
   currency: AssetCurrency;
   notes: string | null;
+  /** Set when bank alerts keep this balance up to date ("Emirates NBD|AED"). */
+  source: string | null;
+  /** Time of the alert the balance came from. */
+  auto_at: number | null;
   created_at: number;
   updated_at: number;
 };
+
+/** Creates or updates the account a bank alert's balance belongs to; older alerts never overwrite newer ones. */
+export async function upsertAlertBalance(
+  db: SQLiteDatabase,
+  e: { source: string; name: string; currency: AssetCurrency; amount: number; at: number },
+): Promise<'new' | 'updated' | 'stale'> {
+  const cur = await db.getFirstAsync<AssetRow>('SELECT * FROM assets WHERE source = ?', [e.source]);
+  const t = Date.now();
+  if (!cur) {
+    await db.runAsync(
+      'INSERT INTO assets (id, name, kind, amount, currency, notes, source, auto_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [Crypto.randomUUID(), e.name, 'bank', e.amount, e.currency, 'Updated from bank alerts', e.source, e.at, t, t],
+    );
+    return 'new';
+  }
+  if ((cur.auto_at ?? 0) >= e.at) return 'stale';
+  await db.runAsync('UPDATE assets SET amount = ?, auto_at = ?, updated_at = ? WHERE id = ?', [e.amount, e.at, t, cur.id]);
+  return 'updated';
+}
 
 export async function getAssets(db: SQLiteDatabase): Promise<AssetRow[]> {
   return db.getAllAsync<AssetRow>('SELECT * FROM assets ORDER BY created_at ASC');

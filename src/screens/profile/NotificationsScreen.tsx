@@ -24,7 +24,7 @@ import { FARD_ORDER } from '../../services/prayerTimes';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-/** Every notification Ihsan can send, with permissions, times and the reminder list. */
+/** Every notification Sabr can send, with permissions, times and the reminder list. */
 export function NotificationsScreen() {
   const { db } = useDatabase();
   const [prefs, setPrefs] = useState<NotifPrefs | null>(null);
@@ -79,20 +79,20 @@ export function NotificationsScreen() {
     } else await refreshStatus();
   };
 
-  /** A test in a minute is the real check: lock the phone or close Ihsan meanwhile. */
+  /** A test in a minute is the real check: lock the phone or close Sabr meanwhile. */
   const test = async (seconds: number) => {
     await setupNotifications();
     await Notifications.scheduleNotificationAsync({
       // "snooze-" ids are left alone by the planner and use alarm-clock timing, like salah reminders.
       identifier: `snooze-test-${Date.now()}`,
       content: {
-        title: 'Ihsan test',
-        body: seconds > 10 ? 'Arrived with Ihsan in the background. Reminders will work.' : 'Notifications work. Assalamu alaikum!',
+        title: 'Sabr test',
+        body: seconds > 10 ? 'Arrived with Sabr in the background. Reminders will work.' : 'Notifications work. Assalamu alaikum!',
         data: { url: 'ihsan://notifications' },
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: Date.now() + seconds * 1000, channelId: CHANNELS.reminders },
     });
-    showToast(seconds > 10 ? 'Now lock your phone or close Ihsan. The test arrives in 1 minute.' : 'Test arrives in 5 seconds');
+    showToast(seconds > 10 ? 'Now lock your phone or close Sabr. The test arrives in 1 minute.' : 'Test arrives in 5 seconds');
   };
 
   const allowBackground = () => {
@@ -112,16 +112,16 @@ export function NotificationsScreen() {
         {allowed === false ? (
           <>
             <Text className="font-inter-semibold text-[15px] text-ng-ink">Notifications are off</Text>
-            <Muted className="leading-5">Turn them on so Ihsan can remind you about salah, tasks and bills.</Muted>
+            <Muted className="leading-5">Turn them on so Sabr can remind you about salah, tasks and bills.</Muted>
             <Button label="Turn on notifications" className="h-12" onPress={() => void turnOn()} />
           </>
         ) : (
           <>
             {unrestricted === false ? (
               <Pressable accessibilityRole="button" onPress={allowBackground} className="gap-1 rounded-xl bg-ng-raised px-3 py-3">
-                <Text className="font-inter-semibold text-[14px] text-ng-amber">Allow Ihsan to run in the background →</Text>
+                <Text className="font-inter-semibold text-[14px] text-ng-amber">Allow Sabr to run in the background →</Text>
                 <Muted className="text-xs leading-[18px]">
-                  Your phone is holding back Ihsan's reminders while it's closed or locked. Tap, then choose Allow.
+                  Your phone is holding back Sabr's reminders while it's closed or locked. Tap, then choose Allow.
                 </Muted>
               </Pressable>
             ) : unrestricted ? (
@@ -156,15 +156,52 @@ export function NotificationsScreen() {
       </Card>
 
       <Card style={{ gap: 10 }}>
+        <Eyebrow className="text-ng-emerald">Journey</Eyebrow>
+        <ToggleRow
+          label="Night check-in"
+          hint="What's still open tonight, plus habits not ticked yet. Clears once you check in"
+          value={prefs.journeyNight}
+          onChange={(v) => update({ journeyNight: v })}
+        />
+        {prefs.journeyNight ? <TimeField label="Remind at" value={prefs.journeyNightTime} onChange={(t) => t && update({ journeyNightTime: t })} required /> : null}
+        <ToggleRow label="Don't miss twice" hint="The morning after a night slips: tonight the basics are enough" value={prefs.journeyMissed} onChange={(v) => update({ journeyMissed: v })} />
+        {prefs.journeyMissed ? <TimeField label="Nudge at" value={prefs.journeyMissedTime} onChange={(t) => t && update({ journeyMissedTime: t })} required /> : null}
+        <ToggleRow label="Week closing" hint="Saturday, only if a weekly target still needs taps" value={prefs.journeyWeek} onChange={(v) => update({ journeyWeek: v })} />
+        {prefs.journeyWeek ? <TimeField label="Remind at" value={prefs.journeyWeekTime} onChange={(t) => t && update({ journeyWeekTime: t })} required /> : null}
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Eyebrow className="text-ng-emerald">Keep in touch</Eyebrow>
+        <ToggleRow
+          label="Who's due"
+          hint="Every Saturday and Sunday evening: who to call this week. People set to the due day also get that day"
+          value={prefs.keepInTouch}
+          onChange={(v) => update({ keepInTouch: v })}
+        />
+        {prefs.keepInTouch ? (
+          <>
+            <TimeField label="Saturday at" value={prefs.keepInTouchSat} onChange={(t) => t && update({ keepInTouchSat: t })} required />
+            <TimeField label="Sunday at" value={prefs.keepInTouchSun} onChange={(t) => t && update({ keepInTouchSun: t })} required />
+            <TimeField label="Due day at" value={prefs.keepInTouchTime} onChange={(t) => t && update({ keepInTouchTime: t })} required />
+          </>
+        ) : null}
+      </Card>
+
+      <Card style={{ gap: 10 }}>
         <Eyebrow className="text-ng-emerald">Your day</Eyebrow>
-        <ToggleRow label="Morning brief" hint="Top 3, salah times, anything overdue" value={prefs.brief} onChange={(v) => update({ brief: v })} />
+        <ToggleRow label="Morning brief" hint="Journey day and closest camp, Top 3, salah times" value={prefs.brief} onChange={(v) => update({ brief: v })} />
         {prefs.brief ? <TimeField label="Brief at" value={prefs.briefTime} onChange={(t) => t && update({ briefTime: t })} required /> : null}
         <ToggleRow label="Task reminders" hint='At the "Remind me" time set on a task' value={prefs.tasks} onChange={(v) => update({ tasks: v })} />
         <ToggleRow label="Evening check" hint="Tasks still open today, with Move to tomorrow" value={prefs.overdue} onChange={(v) => update({ overdue: v })} />
         {prefs.overdue ? <TimeField label="Check at" value={prefs.overdueTime} onChange={(t) => t && update({ overdueTime: t })} required /> : null}
-        <ToggleRow label="Habit streaks at risk" hint="If a streak habit isn't logged yet" value={prefs.habits} onChange={(v) => update({ habits: v })} />
-        {prefs.habits ? <TimeField label="Remind at" value={prefs.habitsTime} onChange={(t) => t && update({ habitsTime: t })} required /> : null}
-        <ToggleRow label="Weekly review" hint="Sundays" value={prefs.review} onChange={(v) => update({ review: v })} />
+        <ToggleRow
+          label="Habit streaks at risk"
+          hint={prefs.journeyNight ? 'Listed in the night check-in' : "If a streak habit isn't logged yet"}
+          value={prefs.habits}
+          onChange={(v) => update({ habits: v })}
+        />
+        {prefs.habits && !prefs.journeyNight ? <TimeField label="Remind at" value={prefs.habitsTime} onChange={(t) => t && update({ habitsTime: t })} required /> : null}
+        <ToggleRow label="Your week in numbers" hint="Sundays: the weekly review" value={prefs.review} onChange={(v) => update({ review: v })} />
         {prefs.review ? <TimeField label="Review at" value={prefs.reviewTime} onChange={(t) => t && update({ reviewTime: t })} required /> : null}
       </Card>
 
@@ -173,7 +210,7 @@ export function NotificationsScreen() {
         <ToggleRow label="Payment spotted" hint="A bank or wallet alert becomes “Log it?”" value={prefs.payments} onChange={(v) => update({ payments: v })} />
         {prefs.payments && payAccess === false ? (
           <Pressable accessibilityRole="button" onPress={() => getExpoPaymentNotification()?.openNotificationListenerSettings()} className="rounded-xl bg-ng-raised px-3 py-2.5">
-            <Text className="font-inter-semibold text-[13px] text-ng-amber">Allow notification access for Ihsan →</Text>
+            <Text className="font-inter-semibold text-[13px] text-ng-amber">Allow notification access for Sabr →</Text>
             <Muted className="text-xs">Needed to read bank alerts. Nothing leaves your phone.</Muted>
           </Pressable>
         ) : null}

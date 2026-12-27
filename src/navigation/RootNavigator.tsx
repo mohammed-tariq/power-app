@@ -6,6 +6,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { BottomNav } from '../components/BottomNav';
 import { ng } from '../theme/nightGarden';
 import { AssistantScreen, ExpertChatScreen } from '../screens/assistant/AssistantScreen';
+import { CoachScreen } from '../screens/coach/CoachScreen';
+import { CoachSetupScreen } from '../screens/coach/CoachSetupScreen';
 import { ExpertProfileScreen } from '../screens/assistant/ExpertProfileScreen';
 import { NotificationsScreen } from '../screens/profile/NotificationsScreen';
 import { AboutMeScreen } from '../screens/profile/AboutMeScreen';
@@ -37,19 +39,24 @@ import { NotesBrowseScreen } from '../screens/pointsnotes/NotesBrowseScreen';
 import { PageEditorScreen } from '../screens/pointsnotes/PageEditorScreen';
 import { AiSettingsScreen } from '../screens/ai/AiSettingsScreen';
 import { SavingsGoalsScreen } from '../screens/money/SavingsGoalsScreen';
+import { PaymentsImportScreen } from '../screens/money/PaymentsImportScreen';
+import { MonthsScreen } from '../screens/money/MonthsScreen';
+import { NeedsYouScreen } from '../screens/needs/NeedsYouScreen';
+import { MailScreen } from '../screens/mail/MailScreen';
+import { ReadScreen } from '../screens/read/ReadScreen';
 import { SavingsGoalScreen } from '../screens/money/SavingsGoalScreen';
 import { DebtsScreen } from '../screens/money/DebtsScreen';
 import { DebtScreen } from '../screens/money/DebtScreen';
 import { LibraryScreen } from '../screens/learn/LibraryScreen';
 import { LibraryItemScreen } from '../screens/learn/LibraryItemScreen';
 import { CoursesScreen } from '../screens/learn/CoursesScreen';
+import { KeepInTouchScreen } from '../screens/keepintouch/KeepInTouchScreen';
 import { CourseScreen } from '../screens/learn/CourseScreen';
 import { NetWorthScreen } from '../screens/money/NetWorthScreen';
 import { HistoryScreen } from '../screens/money/HistoryScreen';
 import { JourneyScreen } from '../screens/journey/JourneyScreen';
 import { JourneyAreaScreen } from '../screens/journey/JourneyAreaScreen';
-import { JourneyNextScreen } from '../screens/journey/JourneyNextScreen';
-import { JourneyReviewScreen } from '../screens/journey/JourneyReviewScreen';
+import { LadderHistoryScreen } from '../screens/journey/LadderHistoryScreen';
 import type { AreaKey } from '../journey/types';
 
 export type GoalsTasksStackParamList = {
@@ -68,14 +75,19 @@ export type PointsNotesStackParamList = {
   PageEditor: { pageId: string; quick?: boolean };
 };
 
-/** Tabs: Today (Home) · Deen (Spiritual) · Ask AI · Journey · Money. Plan (GoalsTasks) is a tab route kept off the bar, opened from Today and More. */
+/** Tabs: Home · Deen (Spiritual) · Coach · Journey · Money · AI (Ask). Plan (GoalsTasks) is a tab route kept off the bar, opened from Today and More. */
 export type MainTabParamList = {
   Home: undefined;
   GoalsTasks: NavigatorScreenParams<GoalsTasksStackParamList> | undefined;
   Journey: undefined;
+  /** `tab` opens a section; `at` makes the same section open again on a repeat tap. */
+  Coach: { tab?: 'today' | 'food' | 'body' | 'week'; at?: number } | undefined;
   /** `ask` opens a new chat and sends it (e.g. "Explain this verse"); `at` makes each tap a new ask. */
-  Ask: { ask?: { text: string; at: number } } | undefined;
-  Spiritual: undefined;
+  Ask: { ask?: { text: string; at: number }; /** From the widget's mic: open a new chat and start listening. */ voice?: string } | undefined;
+  /** `tab`: open on Salah or on Dhikr & Quran (e.g. from the Dhikr tile on Home). */
+  Spiritual: { tab?: 'salah' | 'practice'; at?: number } | undefined;
+  /** The newsletter reading list as reels. */
+  Read: undefined;
   Money: undefined;
 };
 
@@ -101,22 +113,26 @@ export type RootStackParamList = {
   Subscriptions: undefined;
   AiSettings: undefined;
   SavingsGoals: undefined;
+  PaymentsImport: undefined;
+  Months: undefined;
+  NeedsYou: undefined;
+  Mail: undefined;
   SavingsGoal: { id: string };
   Debts: undefined;
   Debt: { id: string };
   Library: undefined;
   LibraryItem: { id: string };
   Courses: undefined;
-  ExpertChat: { id: string };
+  KeepInTouch: undefined;
+  ExpertChat: { id: string; ask?: { text: string; at: number } };
+  CoachSetup: undefined;
   AboutMe: undefined;
   Notifications: undefined;
   ExpertProfile: { id?: string } | undefined;
   Course: { id: string };
   NetWorth: undefined;
   JourneyArea: { area: AreaKey };
-  JourneyNext: undefined;
-  /** `week` (a Monday) to review; otherwise the week due for review. */
-  JourneyReview: { week?: string } | undefined;
+  LadderHistory: undefined;
 };
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -164,9 +180,11 @@ function MainTabs() {
     <Tab.Navigator tabBar={(props) => <BottomNav {...props} />} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Home" component={TodayScreen} />
       <Tab.Screen name="Spiritual" component={DeenScreen} />
+      <Tab.Screen name="Coach" component={CoachScreen} />
       <Tab.Screen name="Ask" component={AssistantScreen} />
       <Tab.Screen name="Journey" component={JourneyScreen} />
       <Tab.Screen name="Money" component={MoneyScreen} />
+      <Tab.Screen name="Read" component={ReadScreen} />
       {/* Not on the bar: opened from Today (All tasks, Focus, a task) and More. */}
       <Tab.Screen
         name="GoalsTasks"
@@ -200,8 +218,7 @@ export function RootNavigation() {
     <RootStack.Navigator screenOptions={{ headerShown: false }}>
       <RootStack.Screen name="Main" component={MainTabs} />
       <RootStack.Screen name="JourneyArea" component={JourneyAreaScreen} />
-      <RootStack.Screen name="JourneyNext" component={JourneyNextScreen} />
-      <RootStack.Screen name="JourneyReview" component={JourneyReviewScreen} />
+      <RootStack.Screen name="LadderHistory" component={LadderHistoryScreen} />
       <RootStack.Screen name="Profile" component={ProfileScreen} />
       <RootStack.Screen name="Qibla" component={QiblaScreen} />
       <RootStack.Screen name="MoneyMore" component={HistoryScreen} />
@@ -220,13 +237,19 @@ export function RootNavigation() {
       <RootStack.Screen name="Subscriptions" component={SubscriptionsScreen} />
       <RootStack.Screen name="AiSettings" component={AiSettingsScreen} />
       <RootStack.Screen name="SavingsGoals" component={SavingsGoalsScreen} />
+      <RootStack.Screen name="PaymentsImport" component={PaymentsImportScreen} />
+      <RootStack.Screen name="Months" component={MonthsScreen} />
+      <RootStack.Screen name="NeedsYou" component={NeedsYouScreen} />
+      <RootStack.Screen name="Mail" component={MailScreen} />
       <RootStack.Screen name="SavingsGoal" component={SavingsGoalScreen} />
       <RootStack.Screen name="Debts" component={DebtsScreen} />
       <RootStack.Screen name="Debt" component={DebtScreen} />
       <RootStack.Screen name="Library" component={LibraryScreen} />
       <RootStack.Screen name="LibraryItem" component={LibraryItemScreen} />
       <RootStack.Screen name="Courses" component={CoursesScreen} />
+      <RootStack.Screen name="KeepInTouch" component={KeepInTouchScreen} />
       <RootStack.Screen name="ExpertChat" component={ExpertChatScreen} />
+      <RootStack.Screen name="CoachSetup" component={CoachSetupScreen} />
       <RootStack.Screen name="AboutMe" component={AboutMeScreen} />
       <RootStack.Screen name="Notifications" component={NotificationsScreen} />
       <RootStack.Screen name="ExpertProfile" component={ExpertProfileScreen} />

@@ -1,6 +1,7 @@
 /** Journey mode: 8 areas, each climbing 15 camps. Every 8 camps climbed is one Journey Level. */
 
-export type AreaKey = 'deen' | 'habits' | 'body' | 'money' | 'learning' | 'work' | 'people' | 'selfcare';
+/** `work` is shown as Career; `learning` and `people` are no longer in Journey. */
+export type AreaKey = 'deen' | 'habits' | 'body' | 'money' | 'learning' | 'work' | 'business' | 'people' | 'selfcare';
 
 /** Deen and Habits count each night; the rest count by the week. */
 export type Cadence = 'night' | 'week';
@@ -62,6 +63,8 @@ export type JourneyItemRow = {
   need_json: string | null;
   wait_json: string | null;
   done_at: number | null;
+  /** Left behind when moving up a level (kept for history; can be brought back). */
+  skipped_at: number | null;
   sort_order: number;
   updated_at: number;
 };

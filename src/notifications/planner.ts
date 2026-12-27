@@ -4,7 +4,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { addDays, endOfDay, format, getDaysInMonth, parseISO, startOfDay, startOfMonth, subDays } from 'date-fns';
 
 import { labelForCategoryId, normalizeExpenseCategoryId } from '../data/expenseCategories';
+import { getJourney } from '../db/journeyRepos';
 import { getDebts } from '../db/moneyRepos';
+import { currentLine, needOf, sharedLevel } from '../journey/engine';
 import { getFardPrayersForDay } from '../db/prayerRepos';
 import { getExpenseCategoryTargets, getExpenseTotalsByCategoryInRange, getHabitLogs, getHabits, getSubscriptions, getTasks } from '../db/repos';
 import type { FardPrayerKey, TaskRow } from '../db/types';
@@ -13,6 +15,8 @@ import { getDisplayName } from '../services/profile';
 import { formatAed } from '../utils/money';
 import { habitStreakDays } from '../utils/streaks';
 import { sortTasksForHomeTopFocus } from '../utils/taskExpiry';
+import { journeyBriefLine, planJourney } from './journeyNotifs';
+import { planKeepInTouch } from './keepInTouchNotifs';
 import { getNotifPrefs, getReminders, type NotifPrefs, type Reminder } from './prefs';
 import { CHANNELS, notificationsAllowed, setupNotifications } from './setup';
 
@@ -95,6 +99,10 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
     getReminders(),
   ]);
   const byDay = new Map(prayerDays.map((d) => [d.day, d]));
+  // The prayers this Journey level asks for: on weekends (where misses cluster) they always get a "time is ending" nudge.
+  const journeyPrayers = await getJourney(db, new Date())
+    .then((j) => new Set(needOf(currentLine(j.items.filter((i) => i.area === 'deen'), sharedLevel(j.areas.map((a) => a.camp)))).prayers ?? []))
+    .catch(() => new Set<string>());
   // Logged in the app or from a widget: drop that prayer's snoozes and anything still in the shade.
   for (const k of Object.keys(loggedToday) as FardPrayerKey[]) await clearSalahReminders(dayKey(today), k);
   const open = tasks.filter(isOpen);
@@ -119,15 +127,18 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
         data: { kind: 'salah', day: pd.day, key },
         exempt: true,
       });
-      if (p.lateNudge && (key !== 'isha' || next)) {
+      const weekendNeed = journeyPrayers.has(key) && [0, 6].includes(d.getDay());
+      if ((p.lateNudge || weekendNeed) && (key !== 'isha' || next)) {
         const end = prayerWindowEnd(key, pd, next ?? pd);
         const at = end - LATE_NUDGE_MIN * 60_000;
         if (at > start + 10 * 60_000) {
           out.push({
             id: `late-${pd.day}-${key}`,
             at,
-            title: `${pname} ends at ${clock(end)}`,
-            body: `${LATE_NUDGE_MIN} minutes left and it isn't logged yet.`,
+            title: weekendNeed ? `Weekend: ${pname} ends at ${clock(end)}` : `${pname} ends at ${clock(end)}`,
+            body: weekendNeed
+              ? `${LATE_NUDGE_MIN} minutes left. Your Journey needs it; don't let the weekend break the run.`
+              : `${LATE_NUDGE_MIN} minutes left and it isn't logged yet.`,
             channel: CHANNELS.salah,
             category: 'salah',
             url: 'ihsan://deen',
@@ -155,6 +166,7 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
 
   // Morning brief.
   if (p.brief) {
+    const journeyLine = await journeyBriefLine(db, now).catch(() => null);
     for (const d of days) {
       const at = atTime(d, p.briefTime);
       const pd = byDay.get(dayKey(d));
@@ -164,6 +176,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       const overdue = open.filter((t) => t.recurrence === 'none' && t.due_at != null && t.due_at < startOfDay(d).getTime()).length;
       const salah = pd ? FARD_ORDER.filter((f) => pd.times[f.key] > at).map((f) => `${f.name} ${clock(pd.times[f.key])}`) : [];
       const lines = [
+        // The journey line is only true for today; later briefs are re-planned before they fire.
+        journeyLine && dayKey(d) === dayKey(today) ? journeyLine : null,
         top.length ? `Top 3: ${top.map((t) => short(t.title, 28)).join(' · ')}` : 'No tasks lined up. A good day to plan one thing.',
         salah.length ? `Salah: ${salah.join(' · ')}` : null,
         overdue ? `${overdue} overdue task${overdue === 1 ? '' : 's'}` : null,
@@ -225,7 +239,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
     }
   }
 
-  // Streak habits at risk.
+  // Streak habits at risk. With Journey's night check-in on, they're listed in it instead of their own reminder.
+  const habitsLeftToday: string[] = [];
   if (p.habits) {
     const habits = (await getHabits(db)).filter((h) => h.mode === 'streak');
     const risk: { title: string; streak: number; doneToday: boolean }[] = [];
@@ -234,8 +249,10 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       const doneToday = logs.some((l) => l.completed && l.day === dayKey(today));
       const streak = habitStreakDays(h, logs);
       if (streak > 0) risk.push({ title: h.title, streak, doneToday });
+      if (!doneToday) habitsLeftToday.push(short(h.title, 24));
     }
     for (const [i, d] of days.entries()) {
+      if (p.journeyNight) break;
       const list = risk.filter((r) => !(i === 0 && r.doneToday));
       if (!list.length) continue;
       out.push({
@@ -250,6 +267,24 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
         url: 'ihsan://habits',
         data: { kind: 'habits' },
       });
+    }
+  }
+
+  // Journey: night check-in, don't miss twice, the week closing. A problem here never stops the rest.
+  if (p.journeyNight || p.journeyMissed || p.journeyWeek) {
+    try {
+      for (const j of await planJourney(db, p, now, habitsLeftToday)) out.push({ ...j, channel: CHANNELS.reminders });
+    } catch (e) {
+      console.warn('[notifications] journey', e);
+    }
+  }
+
+  // Keep in touch: one evening list of who's due.
+  if (p.keepInTouch) {
+    try {
+      for (const k of await planKeepInTouch(db, p, now, days)) out.push({ ...k, channel: CHANNELS.reminders });
+    } catch (e) {
+      console.warn('[notifications] keep in touch', e);
     }
   }
 
@@ -332,8 +367,8 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       out.push({
         id: `review-${dayKey(d)}`,
         at: atTime(d, p.reviewTime),
-        title: 'Weekly review · 15 min',
-        body: 'Look back at your salah, habits and money, and pick one focus for the week.',
+        title: 'Your week in numbers',
+        body: 'Prayers, habits and money for the week, and one focus for the next.',
         channel: CHANNELS.reminders,
         url: 'ihsan://review',
         data: { kind: 'review' },

@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 
-import { Card, Muted, ProgressBar, Screen } from '../../components/ui';
+import { FitbitCard } from '../../components/FitbitCard';
+import { Card, Muted, Screen } from '../../components/ui';
 import { StackHeader } from '../../components/ui/kit';
 import { useDatabase } from '../../context/DatabaseContext';
 import { setMilestoneDone } from '../../db/journeyRepos';
@@ -12,6 +13,7 @@ import { CAMPS, currentLine, dayKey, milestonesAt, waitOf } from '../../journey/
 import type { JourneyItemRow } from '../../journey/types';
 import { useJourney } from '../../journey/useJourney';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { AddItemSheet, ItemEditSheet, LadderEditList } from './LadderEditor';
 import { fonts, ng } from '../../theme/nightGarden';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'JourneyArea'>;
@@ -19,11 +21,14 @@ type Props = NativeStackScreenProps<RootStackParamList, 'JourneyArea'>;
 const strip = (t: string) => t.replace(/^(Daily|Night|This week|Weekly|Monthly): /, '');
 
 /** One area: its mountain, the current camp, what moves you to the next, and the whole ladder. */
-export function JourneyAreaScreen({ route }: Props) {
+export function JourneyAreaScreen({ route, navigation }: Props) {
   const { area } = route.params;
   const { db, bump } = useDatabase();
   const { journey } = useJourney();
   const [showAll, setShowAll] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editItem, setEditItem] = useState<JourneyItemRow | null>(null);
+  const [addAt, setAddAt] = useState<number | null>(null);
   const st = journey?.states.find((s) => s.area.area === area);
   if (!journey || !st) return <Screen withNav={false}>{null}</Screen>;
 
@@ -45,24 +50,46 @@ export function JourneyAreaScreen({ route }: Props) {
 
   return (
     <Screen withNav={false}>
-      <StackHeader title={areaName(area)} subtitle={`Camp ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`} />
+      <StackHeader
+        title={areaName(area)}
+        subtitle={editing ? 'Editing · every change can be undone' : `Level ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setEditing((v) => !v)}
+            className="rounded-[10px] px-3 py-1.5"
+            style={{ backgroundColor: editing ? ng.emerald : 'transparent', borderWidth: editing ? 0 : 1, borderColor: ng.lineStrong }}
+          >
+            <Text className="font-inter-semibold text-[13px]" style={{ color: editing ? ng.bg : ng.muted }}>
+              {editing ? 'Done' : 'Edit'}
+            </Text>
+          </Pressable>
+        }
+      />
+
+      {editing ? (
+        <>
+          <LadderEditList items={items} camp={camp} color={color} onEdit={setEditItem} onAdd={setAddAt} />
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('LadderHistory')} className="items-center py-1">
+            <Text className="font-inter-semibold text-[13px] text-ng-muted">Ladder history ›</Text>
+          </Pressable>
+          <ItemEditSheet item={editItem} cadence={st.area.cadence} onClose={() => setEditItem(null)} />
+          <AddItemSheet area={area} level={addAt} onClose={() => setAddAt(null)} />
+        </>
+      ) : (
+        <>
 
       <Card className="overflow-hidden p-0">
         <Mountain camp={camp} color={color} />
       </Card>
 
+      {area === 'body' ? <FitbitCard /> : null}
+
       <Card>
-        <Muted className="text-xs uppercase tracking-[1px]">{camp < CAMPS ? `To reach camp ${camp + 1}` : 'Hold it all'}</Muted>
+        <Muted className="text-xs uppercase tracking-[1px]">At Level {camp}</Muted>
         {st.season ? <Text className="font-inter-semibold text-[13px] text-ng-amber">{st.season.name}: {st.season.line}</Text> : null}
         <Text className="font-inter text-[15px] text-ng-ink">{st.lineText || '—'}</Text>
         {st.line?.hard ? <Muted className="text-xs">Hard {unit === 'nights' ? 'day' : 'week'}: {st.line.hard}</Muted> : null}
-        <View className="flex-row justify-between">
-          <Muted className="text-xs">
-            {st.progress.counted} of {st.progress.need} {unit} kept
-          </Muted>
-          <Muted className="text-xs">{st.gateMet ? 'Done' : `${st.left} to go`}</Muted>
-        </View>
-        <ProgressBar value={st.progress.counted / st.progress.need} color={color} height={6} />
         {st.rhythms.map((r) => (
           <Muted key={r.id} className="text-xs">
             {strip(r.text)}
@@ -91,14 +118,11 @@ export function JourneyAreaScreen({ route }: Props) {
             </Pressable>
           );
         })}
-        {st.waiting ? (
-          <Muted className="text-xs">Your {unit} are done. This camp opens when: {st.waiting.wait.why}. Nothing else waits for it.</Muted>
-        ) : null}
       </Card>
 
       {next ? (
         <Card>
-          <Muted className="text-xs uppercase tracking-[1px]">At camp {camp + 1} you'll get</Muted>
+          <Muted className="text-xs uppercase tracking-[1px]">At Level {camp + 1} you'll get</Muted>
           <Text className="font-inter text-[14px] text-ng-muted">
             {[next.line && next.line.level === camp + 1 ? strip(next.line.text) : null, ...next.ms.map((m) => m.text)].filter(Boolean).join(' · ') ||
               'The same line, kept for longer'}
@@ -107,10 +131,10 @@ export function JourneyAreaScreen({ route }: Props) {
       ) : null}
 
       <Pressable onPress={() => setShowAll((v) => !v)} className="items-center py-1">
-        <Text className="font-inter-semibold text-[13px] text-ng-emerald">{showAll ? 'Hide the full ladder' : 'See all 15 camps'}</Text>
+        <Text className="font-inter-semibold text-[13px] text-ng-emerald">{showAll ? 'Hide the full ladder' : 'See all 15 levels'}</Text>
       </Pressable>
       {showAll ? (
-        <Muted className="text-xs">◇ a task to do once (tap to tick) · a line starting with + adds to the camp before</Muted>
+        <Muted className="text-xs">◇ a task to do once (tap to tick) · a line starting with + adds to the level before</Muted>
       ) : null}
       {showAll
         ? Array.from({ length: CAMPS }, (_, i) => i + 1).map((lvl) => {
@@ -139,6 +163,8 @@ export function JourneyAreaScreen({ route }: Props) {
             );
           })
         : null}
+        </>
+      )}
     </Screen>
   );
 }

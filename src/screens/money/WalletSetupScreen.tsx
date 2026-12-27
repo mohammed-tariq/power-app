@@ -63,7 +63,7 @@ export function WalletSetupScreen() {
 
       <View className="gap-1.5 rounded-2xl border border-ng-line bg-ng-card p-3.5">
         <Text className="font-inter-semibold text-[13px] text-ng-ink">In Android settings</Text>
-        <Muted className="leading-5">Notification access › Ihsan › allow</Muted>
+        <Muted className="leading-5">Notification access › Sabr › allow</Muted>
       </View>
 
       {!mod ? (

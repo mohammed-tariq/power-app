@@ -8,8 +8,9 @@ import {
   Switch,
   Text,
   TextInput,
-  View, KeyboardAvoidingView
+  View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { addDays, format, parse } from 'date-fns';
 
 import { useDatabase } from '../../context/DatabaseContext';
+import { FoundSubscriptions } from './FoundSubscriptions';
 import { useTheme } from '../../context/ThemeContext';
 import {
   deleteSubscription,
@@ -186,7 +188,9 @@ export function SubscriptionsScreen() {
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, gap: 14 }}
         ListHeaderComponent={
-          rows.length ? (
+          <View className="gap-3.5">
+          <FoundSubscriptions />
+          {rows.length ? (
             <View className="gap-3.5">
               <View
                 className="flex-row items-end justify-between rounded-3xl border border-ng-line p-[18px]"
@@ -196,7 +200,7 @@ export function SubscriptionsScreen() {
                   <Text className="font-inter-semibold text-xs uppercase tracking-[1px] text-ng-emerald">Every month</Text>
                   <Text className="font-display-bold text-[36px] text-ng-ink">{formatDisplay(monthlyTotal)}</Text>
                 </View>
-                <Text className="text-right font-inter text-[13px] leading-5 text-ng-muted">
+                <Text className="flex-shrink pl-3 text-right font-inter text-[13px] leading-5 text-ng-muted">
                   {formatDisplay(monthlyTotal * 12)} a year{'\n'}
                   {rows.length} active
                 </Text>
@@ -228,7 +232,8 @@ export function SubscriptionsScreen() {
                 </View>
               ) : null}
             </View>
-          ) : null
+          ) : null}
+          </View>
         }
         ListEmptyComponent={
           <Text className="mt-8 text-center font-inter text-ng-muted">

@@ -136,6 +136,8 @@ export type ExpenseRow = {
   spent_at: number | null;
   notes: string | null;
   created_at: number;
+  /** Inside the category, e.g. food → lunch (see data/expenseSubcategories). Set by rules, changeable by hand. */
+  subcategory?: string | null;
 };
 
 /** Monthly max spend per category (AED). */

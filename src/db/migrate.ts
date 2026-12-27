@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { backfillExpenseSubcategories } from '../services/expenseSubcategories';
 import { ensureSyncTracking } from '../sync/syncTables';
 import { computeGoalTargetDate } from '../utils/goalHorizon';
 import type { GoalHorizon } from './types';
@@ -113,6 +114,46 @@ const MIGRATIONS: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS weight_entries_day_unique ON weight_entries(day);
   `,
 ];
+
+/** Expenses logged from bank texts carry `source` ("sms:<time>|<amount>") so the same payment is never added twice. */
+async function ensureExpenseSourceColumn(db: SQLiteDatabase): Promise<void> {
+  try {
+    await db.execAsync('ALTER TABLE expenses ADD COLUMN source TEXT;');
+  } catch {
+    /* column already present */
+  }
+}
+
+/** Subcategory inside a payment's category (food → lunch…); filled for past payments by backfillExpenseSubcategories. */
+async function ensureExpenseSubcategoryColumn(db: SQLiteDatabase): Promise<void> {
+  try {
+    await db.execAsync('ALTER TABLE expenses ADD COLUMN subcategory TEXT;');
+  } catch {
+    /* column already present */
+  }
+}
+
+/** Net worth from bank alerts: `source` ties an account to its alerts ("Emirates NBD|AED"), `auto_at` = that balance's time. */
+async function ensureAssetAutoColumns(db: SQLiteDatabase): Promise<void> {
+  for (const col of ['source TEXT', 'auto_at INTEGER']) {
+    try {
+      await db.execAsync(`ALTER TABLE assets ADD COLUMN ${col};`);
+    } catch {
+      /* column already present */
+    }
+  }
+}
+
+/** Saving for as one queue: order, rough timing, need or want, and the last web price check (JSON). */
+async function ensurePurchaseQueueColumns(db: SQLiteDatabase): Promise<void> {
+  for (const col of ['sort_order REAL', "timing TEXT NOT NULL DEFAULT 'date'", 'need INTEGER', 'price_check TEXT', 'watch_below REAL']) {
+    try {
+      await db.execAsync(`ALTER TABLE purchase_goals ADD COLUMN ${col};`);
+    } catch {
+      /* column already present */
+    }
+  }
+}
 
 async function ensureNoteBodyMarkdownColumn(db: SQLiteDatabase): Promise<void> {
   try {
@@ -603,6 +644,30 @@ async function ensureJourneyTables(db: SQLiteDatabase): Promise<void> {
       /* column already present */
     }
   }
+  try {
+    await db.execAsync('ALTER TABLE journey_items ADD COLUMN skipped_at INTEGER;');
+  } catch {
+    /* column already present */
+  }
+}
+
+/** Every change made to a Journey ladder, with the item before and after, so each one can be undone. */
+async function ensureLadderEditsTable(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS journey_edits (
+      id TEXT PRIMARY KEY NOT NULL,
+      area TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      before_json TEXT,
+      after_json TEXT,
+      at INTEGER NOT NULL,
+      undone_at INTEGER,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_journey_edits_at ON journey_edits(at);
+  `);
 }
 
 /** Monthly challenges: one picked per month (daily ticks, or a one-off to finish), on top of the camps. */
@@ -630,6 +695,80 @@ async function ensureChallengeTables(db: SQLiteDatabase): Promise<void> {
   `);
 }
 
+/** Keep in touch: people to call, message or visit every so often, and each time you did. */
+async function ensureKeepInTouchTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS keep_in_touch (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      how TEXT NOT NULL DEFAULT 'call',
+      every TEXT NOT NULL DEFAULT 'week',
+      remind TEXT NOT NULL DEFAULT 'due',
+      note TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS keep_in_touch_logs (
+      id TEXT PRIMARY KEY NOT NULL,
+      contact_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_keep_in_touch_logs ON keep_in_touch_logs(contact_id, day);
+  `);
+}
+
+/** One row a day from Health Connect (the Fitbit): what the Journey ticks and the coach read. */
+async function ensureHealthDaysTable(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS health_days (
+      day TEXT PRIMARY KEY NOT NULL,
+      steps INTEGER,
+      kcal REAL,
+      distance_m REAL,
+      sleep_start TEXT,
+      sleep_end TEXT,
+      sleep_min INTEGER,
+      rest_hr REAL,
+      hrv REAL,
+      spo2 REAL,
+      breath REAL,
+      weight REAL,
+      workouts_json TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+}
+
+/** The coach: meals you send (photo or typed), and its daily / weekly notes. */
+async function ensureCoachTables(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS coach_meals (
+      id TEXT PRIMARY KEY NOT NULL,
+      day TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      slot TEXT,
+      title TEXT NOT NULL,
+      kcal REAL NOT NULL DEFAULT 0,
+      protein REAL,
+      carbs REAL,
+      fat REAL,
+      items_json TEXT,
+      note TEXT,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_coach_meals_day ON coach_meals(day);
+    CREATE TABLE IF NOT EXISTS coach_notes (
+      id TEXT PRIMARY KEY NOT NULL,
+      kind TEXT NOT NULL,
+      key TEXT NOT NULL,
+      data_json TEXT NOT NULL,
+      state TEXT,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+}
+
 /** Courses are tracked as ongoing / upcoming / completed, with optional dates on the course and each module. */
 async function ensureCourseTracking(db: SQLiteDatabase): Promise<void> {
   for (const sql of [
@@ -645,6 +784,55 @@ async function ensureCourseTracking(db: SQLiteDatabase): Promise<void> {
       /* exists */
     }
   }
+}
+
+/**
+ * Mail: one row per email the Gmail script sent in (Supabase `mail_items`), with what the AI made
+ * of it. kind 'read' = reading list (summary card), 'inbox' = maybe a Needs you item.
+ * status: pending (not looked at yet) · ready / show (keep) · hidden (not an article, or not needed).
+ * state: new · seen · read · saved (reading) · done (needs).
+ */
+async function ensureMailTable(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS mail_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      thread_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      from_name TEXT,
+      from_addr TEXT,
+      subject TEXT,
+      snippet TEXT,
+      sent_at INTEGER NOT NULL,
+      post_url TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      tries INTEGER NOT NULL DEFAULT 0,
+      title TEXT,
+      summary TEXT,
+      read_mins INTEGER,
+      need_kind TEXT,
+      need_sub TEXT,
+      due_day TEXT,
+      state TEXT NOT NULL DEFAULT 'new',
+      deck_day TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mail_items_kind ON mail_items(kind, status, sent_at);
+    CREATE INDEX IF NOT EXISTS idx_mail_items_deck ON mail_items(deck_day);
+  `);
+  // Reading list: Substack archive posts (source), the publication, a topic, today's picks.
+  for (const col of ['source TEXT', 'pub TEXT', 'url_key TEXT', 'subtitle TEXT', 'category TEXT', 'pick_day TEXT', 'paid INTEGER']) {
+    try {
+      await db.execAsync(`ALTER TABLE mail_items ADD COLUMN ${col};`);
+    } catch {
+      /* exists */
+    }
+  }
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_mail_items_url ON mail_items(url_key);
+    CREATE INDEX IF NOT EXISTS idx_mail_items_pick ON mail_items(pick_day);
+    CREATE INDEX IF NOT EXISTS idx_mail_items_topic ON mail_items(kind, category, sent_at);
+  `);
 }
 
 export async function runMigrations(db: SQLiteDatabase): Promise<void> {
@@ -673,6 +861,17 @@ export async function runMigrations(db: SQLiteDatabase): Promise<void> {
   await ensureTaskRemindTime(db);
   await ensureJourneyTables(db);
   await ensureChallengeTables(db);
+  await ensureLadderEditsTable(db);
+  await ensureKeepInTouchTables(db);
+  await ensureHealthDaysTable(db);
+  await ensureCoachTables(db);
+  await ensurePurchaseQueueColumns(db);
+  await ensureAssetAutoColumns(db);
+  await ensureExpenseSourceColumn(db);
+  await ensureExpenseSubcategoryColumn(db);
+  await ensureMailTable(db);
   // Last: triggers are built from the final columns of every synced table.
   await ensureSyncTracking(db);
+  // After the triggers, so the filled-in subcategories sync.
+  await backfillExpenseSubcategories(db);
 }

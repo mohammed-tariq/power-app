@@ -48,6 +48,33 @@ class ExpoPaymentNotificationModule : Module() {
       null
     }
 
+    /** Bank alert texts kept since the last call (JSON array of {at, src, text}); clears the queue. */
+    Function("drainMoneyTexts") {
+      val ctx = appContext.reactContext ?: return@Function "[]"
+      MoneyTexts.drain(ctx)
+    }
+
+    /** Inbox SMS since `sinceMs` (newest first, at most `limit`) as JSON {at, src, text}; "[]" without READ_SMS. */
+    AsyncFunction("readSms") { sinceMs: Double, limit: Int ->
+      val ctx = appContext.reactContext ?: return@AsyncFunction "[]"
+      if (ctx.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        return@AsyncFunction "[]"
+      }
+      val out = org.json.JSONArray()
+      ctx.contentResolver.query(
+        android.net.Uri.parse("content://sms/inbox"),
+        arrayOf("address", "body", "date"),
+        "date >= ?",
+        arrayOf(sinceMs.toLong().toString()),
+        "date DESC",
+      )?.use { c ->
+        while (c.moveToNext() && out.length() < limit) {
+          out.put(org.json.JSONObject().put("src", c.getString(0) ?: "").put("text", c.getString(1) ?: "").put("at", c.getLong(2)))
+        }
+      }
+      out.toString()
+    }
+
     Function("openNotificationListenerSettings") {
       val ctx = appContext.reactContext ?: return@Function null
       val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

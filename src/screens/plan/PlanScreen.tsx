@@ -11,15 +11,14 @@ import { CheckIcon } from '../../components/icons';
 import { Button, Card, IconButton, Muted, ProgressBar, Screen, ScreenTitle, Tag } from '../../components/ui';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useDatabase } from '../../context/DatabaseContext';
-import { getFardPrayersInRange } from '../../db/prayerRepos';
 import { getGoals, getHabitLogs, getHabits, getTasks, setTaskCompleted, toggleHabitLog } from '../../db/repos';
-import type { FardPrayerLogRow, GoalRow, HabitLogRow, HabitRow, TaskPriority, TaskRow } from '../../db/types';
+import type { GoalRow, HabitLogRow, HabitRow, TaskPriority, TaskRow } from '../../db/types';
 import { formatMmSs, phaseLabel, usePomodoroTimer } from '../../hooks/usePomodoroTimer';
 import type { GoalsTasksStackParamList, RootStackParamList } from '../../navigation/RootNavigator';
 import { findNextPrayer, loadPrayerDays, type NextPrayer } from '../../services/prayerTimes';
 import { dismissMissed, getShieldInfo, spendShield, type ShieldInfo } from '../../services/streakShield';
 import { fonts, ng } from '../../theme/nightGarden';
-import { consecutiveDays, fajrOnTimeStreak, habitStreakDays } from '../../utils/streaks';
+import { consecutiveDays, habitStreakDays } from '../../utils/streaks';
 import { formatTaskDueLine, isTaskDoneToday, isTaskOpenOrDoneToday, isTaskOverdue } from '../../utils/taskExpiry';
 import { AddTaskSheet } from './AddTaskSheet';
 import { FocusSessionModal } from './FocusSessionModal';
@@ -60,7 +59,6 @@ export function PlanScreen() {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [habits, setHabits] = useState<HabitData[]>([]);
   const [goals, setGoals] = useState<GoalRow[]>([]);
-  const [prayerLogs, setPrayerLogs] = useState<FardPrayerLogRow[]>([]);
   const [shield, setShield] = useState<ShieldInfo | null>(null);
   const [nextPrayer, setNextPrayer] = useState<NextPrayer | null>(null);
   const [adding, setAdding] = useState(false);
@@ -69,16 +67,14 @@ export function PlanScreen() {
 
   const load = useCallback(async () => {
     if (!db) return;
-    const [t, h, g, pl, sh] = await Promise.all([
+    const [t, h, g, sh] = await Promise.all([
       getTasks(db),
       getHabits(db),
       getGoals(db),
-      getFardPrayersInRange(db, dayKey(addDays(new Date(), -60)), dayKey(new Date())),
       getShieldInfo(),
     ]);
     setTasks(t.filter(isTaskOpenOrDoneToday));
     setGoals(g);
-    setPrayerLogs(pl);
     setShield(sh);
     setHabits(
       await Promise.all(
@@ -126,10 +122,9 @@ export function PlanScreen() {
     ].filter((g) => g.items.length);
   }, [tasks, endToday]);
   const focusTask = groups.find((g) => g.name !== 'Done today')?.items[0] ?? null;
-  const allClear = !tasks.some((t) => !isTaskDoneToday(t) && t.due_at != null && t.due_at <= endToday);
-  const tomorrowTasks = tasks.filter(
-    (t) => t.due_at != null && t.due_at > endToday && t.due_at <= endOfDay(addDays(new Date(), 1)).getTime(),
-  );
+  // The big "All clear" only when there's truly nothing open; otherwise the lists show (upcoming, anytime…).
+  const allClear = !groups.some((g) => g.name !== 'Done today');
+  const nothingToday = !allClear && !groups.some((g) => g.name === 'Today');
 
   const toggleTask = async (t: TaskRow) => {
     if (!db) return;
@@ -175,7 +170,6 @@ export function PlanScreen() {
 
   const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
   const weekDays = WEEK_LETTERS.map((l, i) => ({ l, day: dayKey(addDays(weekStart, i)) }));
-  const fajrOnTime = new Set(prayerLogs.filter((p) => p.prayer === 'fajr' && p.status === 'on_time').map((p) => p.day));
 
   const running = timer.mode === 'running';
 
@@ -265,9 +259,13 @@ export function PlanScreen() {
         {tab === 'Tasks' ? (
           <View className="gap-2.5">
             {allClear ? <AllClear onAdd={() => setAdding(true)} onAsk={() => navigation.navigate('Main', { screen: 'Ask' })} /> : null}
-            {groups
-              .filter((g) => !(allClear && g.name === 'Today'))
-              .map((g) => (
+            {nothingToday ? (
+              <View className="flex-row items-center gap-2 rounded-2xl border border-ng-line bg-ng-card px-3.5 py-3">
+                <Ionicons name="checkmark-circle" size={18} color={ng.emerald} />
+                <Text className="flex-1 font-inter text-[14px] text-ng-ink">Nothing due today</Text>
+              </View>
+            ) : null}
+            {groups.map((g) => (
                 <View key={g.name} className="gap-2.5">
                   <Text accessibilityRole="header" className="mt-1.5 font-inter-semibold text-[13px] uppercase tracking-[0.8px] text-ng-muted">
                     {g.name}
@@ -282,14 +280,6 @@ export function PlanScreen() {
                   ))}
                 </View>
               ))}
-            {allClear && tomorrowTasks.length ? (
-              <View className="flex-row items-center justify-between rounded-2xl border border-ng-line bg-ng-card px-3.5 py-3">
-                <Muted>Tomorrow</Muted>
-                <Text numberOfLines={1} className="ml-3 flex-shrink font-inter text-[13px] text-ng-ink">
-                  {tomorrowTasks.length} {tomorrowTasks.length === 1 ? 'task' : 'tasks'} · {tomorrowTasks[0]!.title}
-                </Text>
-              </View>
-            ) : null}
           </View>
         ) : null}
 
@@ -336,13 +326,7 @@ export function PlanScreen() {
               </View>
             ) : null}
 
-            <HabitCard
-              name="Fajr on time"
-              why="Logged from your prayers"
-              streak={fajrOnTimeStreak(prayerLogs)}
-              color={ng.amber}
-              cells={weekDays.map((d) => ({ ...d, state: d.day > today ? 'future' : fajrOnTime.has(d.day) ? 'done' : 'empty' }))}
-            />
+            {habits.length === 0 ? <Muted>No habits here. Prayers, cigarettes and PMO live in Journey.</Muted> : null}
             {habits.map(({ habit, logs, streak }) => {
               const done = new Set(logs.map((l) => l.day));
               const startDay = dayKey(new Date(habit.current_streak_started_at ?? habit.created_at));

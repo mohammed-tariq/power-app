@@ -1,39 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { addDays, format, parseISO } from 'date-fns';
+import { format, parseISO, subDays } from 'date-fns';
 
 import { Card, Muted, ProgressRing } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
-import { addTargetTap, setMilestoneDone, upsertNight } from '../../db/journeyRepos';
-import { areaColor, areaName } from '../../journey/areas';
+import { upsertNight } from '../../db/journeyRepos';
+import { clearFardPrayer, upsertFardPrayer } from '../../db/prayerRepos';
+import type { FardPrayerKey } from '../../db/types';
+import { areaColor } from '../../journey/areas';
 import { deenTonight, type DeenTonight } from '../../journey/autoTicks';
-import { dayKey, isCounted, needOf, nightKey, targetTaps, waitOf, weekKey, weekTargets, type AreaState } from '../../journey/engine';
-import { deenStatus, habitStatus, saveRoutine, savedAnswers } from '../../journey/tonight';
-import type { JourneyItemRow } from '../../journey/types';
-import { type Journey, useJourney } from '../../journey/useJourney';
-import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { dayKey, isCounted, needOf, nightKey } from '../../journey/engine';
+import { deenStatus, habitsKept, habitsOn, saveHabitsNight, saveRoutine, savedAnswers } from '../../journey/tonight';
+import type { Journey } from '../../journey/useJourney';
 import { fonts, ng } from '../../theme/nightGarden';
 
-type Nav = NativeStackNavigationProp<RootStackParamList>;
-
-/**
- * Journey's Today tab: everything to tick, kept apart by rhythm. Daily resets each night, This week
- * fills over the week, and To do once holds the one-off tasks.
- */
+/** Journey's Today: tonight's check-in. Weekly counters sit with each area's tasks. */
 export function JourneyTodayCards({ journey }: { journey: Journey }) {
-  return (
-    <>
-      <DailyCard journey={journey} />
-      <WeekCard journey={journey} />
-      <OnceCard journey={journey} />
-    </>
-  );
+  return <DailyCard journey={journey} />;
 }
 
-export const stageOf = (level: number) => (level <= 5 ? 'Foundation' : level <= 10 ? 'Build' : 'Mastery');
 
 export function CardHead({ title, hint, right }: { title: string; hint: string; right?: React.ReactNode }) {
   return (
@@ -112,12 +97,16 @@ function DailyCard({ journey }: { journey: Journey }) {
   const deenNeed = deen?.season?.need ?? needOf(deen?.line);
   const maxCigs = needOf(habits?.line).maxCigs ?? 0;
   const dSaved = savedAnswers(data.nights, 'deen', night);
-  const hSaved = savedAnswers(data.nights, 'habits', night);
+  const h = habitsOn(data.nights, night);
   const routine = savedAnswers(data.nights, 'selfcare', night).routine ?? false;
-  const hard = dSaved.hard ?? hSaved.hard ?? false;
-  const cigs = hSaved.cigs ?? 0;
-  const pmo = hSaved.pmo ?? null;
+  const hard = dSaved.hard ?? h.hard;
+  const { cigs, pmo } = h;
   const [auto, setAuto] = useState<DeenTonight | null>(null);
+  // The habit rows edit the day picked on the week strip; tonight unless you tap another.
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked && picked >= journey.firstDay && picked <= night ? picked : night;
+  const sel = day === night ? h : habitsOn(data.nights, day);
+  const week = Array.from({ length: 7 }, (_, k) => dayKey(subDays(parseISO(night), 6 - k))).filter((d) => d >= journey.firstDay);
   // Camps 1–2 tick the rest of Deen's line from the Deen tab; later camps (and Ramadan) add adhkar and Quran you tick here.
   const restIsAuto = !!deen && deen.area.camp <= 2 && !deen.season;
   const rest = dSaved.rest ?? (restIsAuto && !!auto?.restAuto);
@@ -145,23 +134,30 @@ function DailyCard({ journey }: { journey: Journey }) {
     const t = await deenTonight(db, night, deenNeed);
     await upsertNight(db, 'deen', night, deenStatus(t.prayersOk, next), next);
   };
-  const saveHabits = async (p: Partial<{ cigs: number; pmo: boolean | null; hard: boolean }>) => {
+  const saveHabits = async (p: Partial<{ cigs: number; pmo: boolean }>) => {
     if (!db || !habits) return;
-    const next = { cigs, pmo, hard, ...p };
-    await upsertNight(db, 'habits', night, habitStatus(next, maxCigs), next);
+    await saveHabitsNight(db, day, { cigs: sel.cigs, pmo: sel.pmo, hard: day === night ? hard : sel.hard, ...p }, maxCigs);
+    bump();
+  };
+  // Tick a required prayer here (or untick it); it's the same salah log the Deen tab writes.
+  const togglePrayer = async (k: FardPrayerKey) => {
+    if (!db) return;
+    if (auto?.logged[k]) await clearFardPrayer(db, night, k);
+    else await upsertFardPrayer(db, night, k, 'on_time');
     bump();
   };
   const toggleHard = async () => {
     await saveDeen({ rest, hard: !hard });
-    await saveHabits({ hard: !hard });
+    if (db && habits) await saveHabitsNight(db, night, { cigs, pmo, hard: !hard }, maxCigs);
   };
 
   const prayersOk = !!auto?.prayersOk;
   // The ring counts what you've answered, not what went well: an honest "No" still completes your check-in.
   // Whether the night counts shows on the Habits row and on the Progress strips.
-  // Cigarettes start at 0, which is already an answer, so Habits is answered once PMO-free is.
-  const habitsCounted = cigs <= maxCigs && pmo === true;
-  const items = [deen ? prayersOk && (rest || hard) : null, habits ? pmo !== null : null, selfcare ? routine : null].filter(
+  // Habits not logged count as no cigarettes and PMO-free, so they're always answered.
+  const habitsCounted = habitsKept(h, maxCigs);
+  // Only what you can see counts here: at the first levels the rest of Deen's line ticks itself in the Deen tab.
+  const items = [deen ? prayersOk && (restIsAuto || rest || hard) : null, habits ? true : null, selfcare ? routine : null].filter(
     (x): x is boolean => x !== null,
   );
   const done = items.filter(Boolean).length;
@@ -170,8 +166,8 @@ function DailyCard({ journey }: { journey: Journey }) {
   return (
     <Card style={{ gap: 4 }}>
       <CardHead
-        title="Daily"
-        hint="Resets every night · counts for Deen, Habits, Self-care"
+        title="Today"
+        hint="Resets every night"
         right={
           <View className="flex-row items-center gap-2">
             <Muted className="text-xs">
@@ -187,16 +183,30 @@ function DailyCard({ journey }: { journey: Journey }) {
         <Row color={areaColor('deen')} first>
           <View className="flex-1">
             <Text className="font-inter text-[14px] text-ng-ink">Prayers</Text>
-            <Text className="font-inter text-[11.5px] text-ng-faint">{required ? `${required} · from your prayer card` : 'From your prayer card'}</Text>
+            <Text className="font-inter text-[11.5px] text-ng-faint">{required ? 'Tap each one once prayed' : 'None needed at this level'}</Text>
           </View>
-          {prayersOk ? (
-            <Check on color={areaColor('deen')} label="Camp prayers logged" />
-          ) : (
-            // Ticks itself from the prayer card, so it isn't a button here.
-            <View accessibilityLabel="Ticks itself when the prayers are logged" className="h-6 w-6 items-center justify-center">
-              <Ionicons name="time-outline" size={19} color={ng.faint} />
-            </View>
-          )}
+          {/* One tick per prayer this level asks for; already logged in Deen shows ticked. */}
+          <View className="flex-row gap-2">
+            {(auto?.required ?? []).map((k) => {
+              const on = !!auto?.logged[k];
+              const name = k.charAt(0).toUpperCase() + k.slice(1);
+              return (
+                <Pressable
+                  key={k}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${name} prayed`}
+                  onPress={() => void togglePrayer(k)}
+                  hitSlop={6}
+                  className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1.5"
+                  style={{ borderWidth: 1.5, borderColor: on ? areaColor('deen') : ng.lineStrong, backgroundColor: on ? areaColor('deen') : 'transparent' }}
+                >
+                  {on ? <Text style={{ color: ng.bg, fontSize: 12, fontFamily: fonts.interSemibold }}>✓</Text> : null}
+                  <Text style={{ color: on ? ng.bg : ng.ink, fontSize: 12.5, fontFamily: fonts.interSemibold }}>{name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </Row>
       ) : null}
       {deen && !restIsAuto && !hard ? (
@@ -212,23 +222,34 @@ function DailyCard({ journey }: { journey: Journey }) {
       ) : null}
       {habits ? (
         <>
-          <Row color={areaColor('habits')}>
+          <View className="gap-2 pt-2.5" style={{ borderTopWidth: 1, borderTopColor: ng.line }}>
+            <View className="flex-row items-baseline justify-between">
+              <Text className="font-inter-semibold text-[13px] text-ng-ink">Habits</Text>
+              <Text className="font-inter text-[11px] text-ng-faint">Tap a day to change it</Text>
+            </View>
+            <HabitWeek days={week} tonight={night} picked={day} nights={data.nights} maxCigs={maxCigs} onPick={setPicked} />
+            <Text className="font-inter text-[11.5px]" style={{ color: day === night ? areaColor('habits') : ng.muted }}>
+              {day === night ? `Today · ${format(parseISO(day), 'EEE d MMM')}` : format(parseISO(day), 'EEE d MMM')}
+              {!sel.logged ? ' · not logged, counts as kept' : ''}
+            </Text>
+          </View>
+          <Row color={areaColor('habits')} first>
             <View className="flex-1">
               <Text className="font-inter text-[14px] text-ng-ink">Cigarettes</Text>
-              <Text className="font-inter text-[11.5px]" style={{ color: cigs > maxCigs ? ng.danger : ng.faint }}>
-                {cigs > maxCigs ? `Over the limit of ${maxCigs}` : maxCigs ? `Limit ${maxCigs} · ${maxCigs - cigs} left` : 'Smoke-free at this camp'}
+              <Text className="font-inter text-[11.5px]" style={{ color: sel.cigs > maxCigs ? ng.danger : ng.faint }}>
+                {sel.cigs > maxCigs ? `Over the limit of ${maxCigs}` : maxCigs ? `Limit ${maxCigs} · ${maxCigs - sel.cigs} left` : 'Smoke-free at this level'}
               </Text>
             </View>
-            <Square label="−" onPress={() => void saveHabits({ cigs: Math.max(0, cigs - 1) })} />
-            <Text className="w-5 text-center font-display text-lg text-ng-ink">{cigs}</Text>
-            <Square label="+" onPress={() => void saveHabits({ cigs: cigs + 1 })} />
+            <Square label="−" onPress={() => void saveHabits({ cigs: Math.max(0, sel.cigs - 1) })} />
+            <Text className="w-5 text-center font-display text-lg text-ng-ink">{sel.cigs}</Text>
+            <Square label="+" onPress={() => void saveHabits({ cigs: sel.cigs + 1 })} />
           </Row>
           <Row color={areaColor('habits')}>
             <Text className="flex-1 font-inter text-[14px] text-ng-ink">PMO-free</Text>
-            <Pill label="Yes" on={pmo === true} onPress={() => void saveHabits({ pmo: true })} />
-            <Pill label="No" on={pmo === false} onPress={() => void saveHabits({ pmo: false })} />
+            <Pill label="Yes" on={sel.pmo} onPress={() => void saveHabits({ pmo: true })} />
+            <Pill label="No" on={!sel.pmo} onPress={() => void saveHabits({ pmo: false })} />
           </Row>
-          {pmo !== null && !habitsCounted ? (
+          {day === night && !habitsCounted ? (
             <Text className="pb-1 pl-[13px] font-inter text-[12px] text-ng-muted">
               {maxCigs
                 ? `Habits not counted tonight. Don't miss twice: tomorrow just the two basics, ${maxCigs} or fewer cigarettes and PMO-free.`
@@ -263,156 +284,62 @@ function DailyCard({ journey }: { journey: Journey }) {
   );
 }
 
-/** This week's targets for the weekly areas, each with a big +. Finished ones drop to the bottom line. */
-function WeekCard({ journey }: { journey: Journey }) {
-  const { db, bump } = useDatabase();
-  const today = dayKey(new Date());
-  const week = weekKey(today);
-  const rows = journey.states
-    .filter((s) => s.area.cadence === 'week')
-    .flatMap((s) => {
-      const taps = targetTaps(journey.data.weeks.find((w) => w.area === s.area.area && w.week === week));
-      return weekTargets(needOf(s.line)).map((t) => ({ s, t, n: taps[t.key] ?? 0 }));
-    });
-  const open = rows.filter((r) => r.n < r.t.count);
-  const finished = rows.filter((r) => r.n >= r.t.count);
-  const label = (r: (typeof rows)[number]) => r.t.label || (r.s.area.area === 'selfcare' ? 'Night routine nights' : areaName(r.s.area.area));
-  const tap = async (s: AreaState, key: string, delta: number) => {
-    if (!db) return;
-    await addTargetTap(db, s.area.area, week, key, delta, today);
-    bump();
-  };
-
+/** The last 7 nights for Habits: kept (✓), slipped (amber, with the cigarettes if over), or not logged. */
+function HabitWeek({
+  days,
+  tonight,
+  picked,
+  nights,
+  maxCigs,
+  onPick,
+}: {
+  days: string[];
+  tonight: string;
+  picked: string;
+  nights: Journey['data']['nights'];
+  maxCigs: number;
+  onPick: (day: string) => void;
+}) {
+  const purple = areaColor('habits');
   return (
-    <Card style={{ gap: 4 }}>
-      <CardHead
-        title="This week"
-        hint={`${format(parseISO(week), 'EEE d')} – ${format(addDays(parseISO(week), 6), 'EEE d MMM')} · tap + each time`}
-        right={
-          <Muted className="text-xs">
-            {finished.length} of {rows.length} done
-          </Muted>
-        }
-      />
-      {open.map((r, i) => {
-        const color = areaColor(r.s.area.area);
-        // Self-care fills from the Daily card's night routine, so it has no + of its own.
-        const auto = r.s.area.area === 'selfcare';
-        return (
-          <Row key={`${r.s.area.area}-${r.t.key}`} color={color} first={i === 0}>
-            <View className="min-w-0 flex-1 gap-1.5">
-              <Text className="font-inter text-[14px] text-ng-ink">{label(r)}</Text>
-              <View className="flex-row items-center gap-[3px]">
-                {Array.from({ length: Math.min(r.t.count, 7) }, (_, k) => (
-                  <View key={k} className="h-[5px] w-4 rounded-full" style={{ backgroundColor: k < r.n ? color : ng.line }} />
-                ))}
-                <Text className="ml-1.5 font-inter text-[11.5px] text-ng-faint">
-                  {r.n}/{r.t.count}
-                  {auto ? ' · from Daily' : ''}
-                </Text>
-              </View>
-            </View>
-            {!auto ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`One more: ${label(r)}. Hold to take one back.`}
-                onPress={() => void tap(r.s, r.t.key, 1)}
-                onLongPress={() => void tap(r.s, r.t.key, -1)}
-                className="h-[38px] w-[38px] items-center justify-center rounded-[11px] border"
-                style={{ borderColor: color }}
-              >
-                <Text style={{ fontFamily: fonts.interSemibold, fontSize: 18, color }}>+</Text>
-              </Pressable>
-            ) : null}
-          </Row>
-        );
-      })}
-      <View className="pt-2" style={{ borderTopWidth: open.length ? 1 : 0, borderTopColor: ng.line }}>
-        <Text className="font-inter text-[11.5px] text-ng-faint">
-          {finished.length ? (
-            <>
-              <Text style={{ color: ng.emerald }}>✓ Done this week: </Text>
-              {finished.map(label).join(', ')}
-            </>
-          ) : (
-            'Hold a + to take one back.'
-          )}
-        </Text>
-      </View>
-    </Card>
-  );
-}
-
-/** One-off tasks: your last finished one and the next two, each with the end of its camp as a soft deadline. */
-function OnceCard({ journey }: { journey: Journey }) {
-  const { db, bump } = useDatabase();
-  const navigation = useNavigation<Nav>();
-  const today = dayKey(new Date());
-  const all = journey.states.flatMap((s) => s.milestones.map((m) => ({ m, s })));
-  const lockedUntil = (m: JourneyItemRow) => {
-    const w = waitOf(m);
-    return w?.until && today < w.until ? w.until : null;
-  };
-  const open = all
-    .filter(({ m }) => !m.done_at)
-    .sort((x, y) => Number(!!lockedUntil(x.m)) - Number(!!lockedUntil(y.m)) || x.s.area.camp - y.s.area.camp || x.m.sort_order - y.m.sort_order);
-  // The last task you finished, from any camp, so ticking one doesn't make it vanish.
-  const lastDone = journey.data.items.filter((m) => m.kind === 'milestone' && m.done_at).sort((x, y) => (y.done_at ?? 0) - (x.done_at ?? 0))[0];
-  const lastState = lastDone && journey.states.find((s) => s.area.area === lastDone.area);
-  const last = lastDone && lastState ? { m: lastDone, s: lastState } : undefined;
-  const shown = [...(last ? [last] : []), ...open.slice(0, 2)];
-  if (!shown.length) return null;
-
-  const aim = (s: AreaState) => {
-    const end = dayKey(addDays(parseISO(s.area.camp_started), 13));
-    return end >= today ? `aim by ${format(parseISO(end), 'd MMM')}` : `holding camp ${s.area.camp + 1}`;
-  };
-
-  return (
-    <Card style={{ gap: 4 }}>
-      <CardHead
-        title="To do once"
-        hint="Each area climbs when its tasks are done"
-        right={
-          <Pressable onPress={() => navigation.navigate('JourneyNext')} hitSlop={8}>
-            <Text className="font-inter-semibold text-[12.5px] text-ng-emerald">All tasks ›</Text>
-          </Pressable>
-        }
-      />
-      {shown.map(({ m, s }, i) => {
-        const color = areaColor(s.area.area);
-        const locked = !m.done_at ? lockedUntil(m) : null;
-        const wait = waitOf(m);
+    <View className="flex-row gap-[5px]">
+      {days.map((d) => {
+        const x = habitsOn(nights, d);
+        const kept = habitsKept(x, maxCigs);
+        const state = !kept ? 'slipped' : x.logged ? 'kept' : 'open';
+        const on = d === picked;
         return (
           <Pressable
-            key={m.id}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: !!m.done_at, disabled: !!locked }}
-            onPress={() => {
-              if (!db || locked) return;
-              void setMilestoneDone(db, m.id, !m.done_at).then(bump);
-            }}
-            className="flex-row items-start gap-2.5 py-2.5"
-            style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: ng.line }}
+            key={d}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${format(parseISO(d), 'EEEE d MMMM')}: ${state === 'slipped' ? 'slipped' : state === 'kept' ? 'kept' : 'not logged'}`}
+            onPress={() => onPick(d)}
+            className="flex-1 items-center gap-1"
           >
             <View
-              className="mt-[1px] h-5 w-5 items-center justify-center rounded-md"
-              style={{ borderWidth: 1.5, borderColor: color, backgroundColor: m.done_at ? color : 'transparent' }}
+              className="h-[30px] w-full items-center justify-center rounded-[7px]"
+              style={{
+                backgroundColor: state === 'kept' ? purple : state === 'slipped' ? `${ng.amber}33` : ng.line,
+                borderWidth: on ? 2 : 0,
+                borderColor: ng.ink,
+              }}
             >
-              {m.done_at ? <Text style={{ color: ng.bg, fontSize: 12, fontFamily: fonts.interSemibold }}>✓</Text> : null}
+              {state === 'kept' ? (
+                <Text style={{ color: ng.bg, fontSize: 12, fontFamily: fonts.interSemibold }}>✓</Text>
+              ) : state === 'slipped' ? (
+                <Text style={{ color: ng.amber, fontSize: 12, fontFamily: fonts.interSemibold }}>{x.cigs > maxCigs ? x.cigs : '✕'}</Text>
+              ) : null}
             </View>
-            <View className="flex-1">
-              <Text className="font-inter text-[14px]" style={{ color: m.done_at ? ng.faint : ng.ink, textDecorationLine: m.done_at ? 'line-through' : 'none' }}>
-                {m.text}
-              </Text>
-              <Text className="font-inter text-[11.5px]" style={{ color: locked || (wait && !m.done_at) ? ng.amber : ng.faint }}>
-                {areaName(s.area.area)} · camp {m.level} ·{' '}
-                {m.done_at ? 'done' : locked ? `opens ${format(parseISO(locked), 'd MMM')}` : wait ? `waiting: ${wait.why}` : aim(s)}
-              </Text>
-            </View>
+            <Text style={{ fontFamily: on ? fonts.interSemibold : fonts.inter, fontSize: 10.5, color: on ? ng.ink : ng.faint }}>
+              {d === tonight ? 'Today' : format(parseISO(d), 'EEEEE')}
+            </Text>
           </Pressable>
         );
       })}
-    </Card>
+    </View>
   );
 }
+
+/** This week's targets for the weekly areas, each with a big +. Finished ones drop to the bottom line. */
+

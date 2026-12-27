@@ -32,6 +32,7 @@ const KIND_BLURB: Record<ExpertKind, string> = {
   deen: 'Full answers to deen questions, with Quran and hadith references and the views of the scholars.',
   writer: 'Paste anything and it comes back in better English, with buttons for shorter, formal, friendly and more.',
   applications: 'Paste a question from a job application and get an answer from your CV, ready to paste.',
+  coach: 'Your health and routine coach: knows your Fitbit, prayers, meals and plan, and changes one thing at a time.',
 };
 
 /** What to paste into an old ChatGPT / Claude chat so it hands over everything it knows. */

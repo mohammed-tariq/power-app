@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- One-time scan of bank SMS for balances, salary and subscriptions (asked at runtime; stays on the phone). -->
+  <uses-permission android:name="android.permission.READ_SMS" />
   <application>
     <service
       android:name=".PaymentNotificationListenerService"

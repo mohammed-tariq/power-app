@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto';
 import type { FardPrayerKey } from '../db/types';
 
 /**
- * What Ihsan may notify about. Settings stay on this phone (each phone decides for itself); the reminder list
+ * What Sabr may notify about. Settings stay on this phone (each phone decides for itself); the reminder list
  * (care routines, bill dates) is synced so it survives a reinstall.
  */
 
@@ -33,6 +33,19 @@ export type NotifPrefs = {
   review: boolean;
   reviewTime: string;
   reminders: boolean;
+  /** Journey: the night check-in, don't-miss-twice, and the Saturday week-closing nudge. */
+  journeyNight: boolean;
+  journeyNightTime: string;
+  journeyMissed: boolean;
+  journeyMissedTime: string;
+  journeyWeek: boolean;
+  journeyWeekTime: string;
+  /** Keep in touch: a weekend check-in every Saturday and Sunday, plus the due day for people set to it. */
+  keepInTouch: boolean;
+  keepInTouchTime: string;
+  /** The weekly weekend check-in: Saturday evening and Sunday evening. */
+  keepInTouchSat: string;
+  keepInTouchSun: string;
   quiet: boolean;
   quietStart: string;
   quietEnd: string;
@@ -57,6 +70,16 @@ export const DEFAULT_PREFS: NotifPrefs = {
   review: true,
   reviewTime: '11:00',
   reminders: true,
+  journeyNight: true,
+  journeyNightTime: '22:00',
+  journeyMissed: true,
+  journeyMissedTime: '08:00',
+  journeyWeek: true,
+  journeyWeekTime: '19:00',
+  keepInTouch: true,
+  keepInTouchTime: '19:30',
+  keepInTouchSat: '19:00',
+  keepInTouchSun: '17:30',
   quiet: true,
   quietStart: '23:00',
   quietEnd: '06:00',

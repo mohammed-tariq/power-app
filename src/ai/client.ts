@@ -11,6 +11,20 @@ import { AiError, textOf, type AiRequest, type AiResponse } from './types';
  */
 export async function callAi(req: AiRequest): Promise<AiResponse> {
   if ((await getAiPrefs()).demo) return demoRespond(req);
+  try {
+    return await callAiOnce(req);
+  } catch (e) {
+    // The function's connection to the provider dropped before any reply (nothing was billed): try once more.
+    if (!(e instanceof AiError) || !e.dropped) throw e;
+    await new Promise((r) => setTimeout(r, 1500));
+    return callAiOnce(req);
+  }
+}
+
+/** "error sending request … connection error / reset": the provider never answered. */
+const DROPPED = /error sending request|connection (error|reset|closed|refused)|broken pipe/i;
+
+async function callAiOnce(req: AiRequest): Promise<AiResponse> {
   if (!supabase) throw new AiError('not_signed_in', 'Cloud isn’t set up on this build.');
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) throw new AiError('not_signed_in', 'Sign in (More → Account & sync) to use AI.');
@@ -38,6 +52,9 @@ export async function callAi(req: AiRequest): Promise<AiResponse> {
         case 'provider_busy':
           throw new AiError('provider_error', 'The AI provider is busy right now (common on free tiers). Try again in a minute.');
         default:
+          if (DROPPED.test(body.message ?? '')) {
+            throw Object.assign(new AiError('provider_error', 'Couldn’t reach the AI provider just now. Try again.'), { dropped: true });
+          }
           throw new AiError('provider_error', providerMessage(body.message));
       }
     }

@@ -40,7 +40,7 @@ export function StartOverSheet({ visible, onClose, onDone }: { visible: boolean;
     <Sheet visible={visible} onClose={close}>
       <Text className="font-display text-2xl text-ng-ink">Start over</Text>
       <Muted>
-        Clears every night, week, tap, ticked task and level-up, and puts all 8 areas back at camp 1. Your ladders and your prayer log stay.
+        Clears every night, week, tap, ticked task and level-up, and puts every area back at Level 1. Your ladders and your prayer log stay.
       </Muted>
 
       <Text className="font-inter-semibold text-[13px] text-ng-muted">First day</Text>

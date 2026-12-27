@@ -8,7 +8,7 @@ import { handleNotificationAction } from './actions';
 import { setupNotifications } from './setup';
 
 /**
- * Notification buttons pressed while Ihsan is in the background or closed: Android runs this task headless,
+ * Notification buttons pressed while Sabr is in the background or closed: Android runs this task headless,
  * so "Prayed" or "Done" is saved without opening the app. Defined at module scope (imported from index.ts).
  */
 const TASK = 'ihsan-notification-actions';

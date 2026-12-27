@@ -4,7 +4,6 @@
  */
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Pressable,
   type PressableProps,
   ScrollView,
@@ -14,6 +13,8 @@ import {
   View,
   type ViewProps,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -65,20 +66,20 @@ export function Screen({
   }
   return (
     <View className="flex-1 bg-ng-bg" style={{ paddingTop: insets.top }}>
-      {/* Edge-to-edge Android no longer resizes for the keyboard, so pad for it here. */}
-      <KeyboardAvoidingView behavior="padding" className="flex-1">
-      <ScrollView
+      {/* Edge-to-edge Android no longer resizes for the keyboard: this pads for it and scrolls the
+          focused field into view above it. */}
+      <KeyboardAwareScrollView
         className="flex-1"
         contentContainerClassName={`gap-4 px-5 pt-6 ${contentClassName}`}
         contentContainerStyle={{ paddingBottom: bottom }}
         refreshControl={control}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        bottomOffset={24}
       >
         {refreshControl ? <SunRefresh refreshing={refreshing} /> : null}
         {children}
-      </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

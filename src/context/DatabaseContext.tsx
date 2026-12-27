@@ -10,6 +10,7 @@ import { AppState } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '../db/connection';
 import { runMigrations } from '../db/migrate';
+import { fixOldTwoWaySplits } from '../services/split';
 import { refreshWidgets } from '../widgets';
 
 type ConnectionCtx = {
@@ -65,6 +66,7 @@ export function DatabaseProvider({ children }: { children: React.ReactNode }) {
       try {
         const database = await getDatabase();
         await runMigrations(database);
+        await fixOldTwoWaySplits(database).catch(() => undefined);
         if (!cancelled) {
           setDb(database);
           setReady(true);
