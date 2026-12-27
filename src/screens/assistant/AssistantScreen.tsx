@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { formatDistanceToNow } from 'date-fns';
 
-import { executeAction, resumeWithDecisions, runAssistantTurn, tierFor, withUserContent, type Decision, type PendingAction } from '../../ai/agent';
+import { executeAction, fromCleanStart, resumeWithDecisions, runAssistantTurn, tierFor, withUserContent, type Decision, type PendingAction } from '../../ai/agent';
 import { chatStore, chatTitle, type StoredChat } from '../../ai/chats';
 import * as Clipboard from 'expo-clipboard';
 import { getExpert, getExperts, profileFacts, QUICK_REPLIES, seedStarterExperts, type ExpertRow } from '../../db/expertRepos';
@@ -21,6 +21,7 @@ import { AiText } from '../../components/ui/AiText';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useDatabase } from '../../context/DatabaseContext';
 import type { MainTabParamList, RootStackParamList } from '../../navigation/RootNavigator';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { ng } from '../../theme/nightGarden';
 import { attachmentBlocks, Composer, type Attachment, type SentAttachment } from './Composer';
 
@@ -50,6 +51,9 @@ type Item =
     };
 
 let seq = 0;
+/** A chat left this long starts fresh next time (it stays in Chat history). */
+const IDLE_MS = 6 * 60 * 60 * 1000;
+
 const nid = () => `${Date.now()}_${seq++}`;
 
 type Chat = StoredChat<Item, AiMessage>;
@@ -64,7 +68,7 @@ export function AssistantScreen() {
 /** A chat with one expert, opened from the chips on Ask AI. */
 export function ExpertChatScreen() {
   const { params } = useRoute<RouteProp<RootStackParamList, 'ExpertChat'>>();
-  return <ChatScreen expertId={params.id} />;
+  return <ChatScreen expertId={params.id} ask={params.ask} />;
 }
 
 const EXPERT_EXAMPLES: Record<ExpertRow['kind'], string[]> = {
@@ -72,11 +76,13 @@ const EXPERT_EXAMPLES: Record<ExpertRow['kind'], string[]> = {
   writer: ['hi team, i will be late today because of traffic, will join meeting by 10', 'can you please send me the documents what we discussed yesterday'],
   applications: ['Why do you want to work at an AI startup? (max 150 words)', 'Describe a time you shipped something under a tight deadline.', 'What is your notice period?'],
   deen: ['How do I make up the prayers I missed?', 'Is a bank personal loan riba? What should I do about mine?', 'How do I stay consistent with salah?'],
+  coach: ['Why am I so tired this week?', 'Make me a training plan: 3 days, 40 minutes, my back is weak', 'I had chicken biryani for lunch'],
 };
 
 function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text: string; at: number }; voice?: string }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardInset();
   const { db, bump, revision } = useDatabase();
   /** Each expert keeps its own chat history, apart from the main chat's. */
   const store = useMemo(() => chatStore(expertId ? `@power_app_expert_${expertId}` : undefined), [expertId]);
@@ -101,14 +107,17 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
   const list = useRef<FlatList<Item>>(null);
   /** The open chat's id; null until its first message is saved. A ref so saves never see a stale id. */
   const chatId = useRef<string | null>(null);
+  /** When this chat last had a message; after IDLE_MS away, coming back starts a fresh chat. */
+  const lastActive = useRef(Date.now());
   const [history, setHistory] = useState<Chat[] | null>(null);
   const [menu, setMenu] = useState(false);
 
   /** Shows a stored chat. Undo handlers don't survive leaving a chat, so old cards just show their outcome. */
   const openChat = (c: Chat | null) => {
     chatId.current = c?.id ?? null;
+    lastActive.current = c?.updatedAt ?? Date.now();
     setItems(c ? c.items.map((it) => (it.kind === 'actions' ? { ...it, decided: true } : it)) : []);
-    setTranscript(c?.transcript ?? []);
+    setTranscript(fromCleanStart(c?.transcript ?? []));
     undos.current.clear();
   };
 
@@ -119,7 +128,8 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
   useEffect(() => {
     // Opened with a question: that becomes a fresh chat instead of reopening the last one.
     void store.current<Item, AiMessage>().then((c) => {
-      if (askedAt.current == null) openChat(c);
+      // After a long break the last chat stays in history and a fresh one starts.
+      if (askedAt.current == null) openChat(c && Date.now() - c.updatedAt < IDLE_MS ? c : null);
     });
   }, [store]);
 
@@ -144,11 +154,14 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
   useFocusEffect(
     useCallback(() => {
       void getAiPrefs().then((p) => setDemo(p.demo));
+      if (chatId.current && Date.now() - lastActive.current >= IDLE_MS) openChat(null);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
 
   const persist = (nextItems: Item[], nextTranscript: AiMessage[]) => {
     chatId.current ??= `chat_${Date.now()}`;
+    lastActive.current = Date.now();
     const first = nextItems.find((i) => i.kind === 'user');
     void store.save<Item, AiMessage>({
       id: chatId.current,
@@ -156,7 +169,7 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
       updatedAt: Date.now(),
       items: nextItems.slice(-60),
       // Photos and PDFs stay out of storage; the chat keeps a note that they were there.
-      transcript: nextTranscript.slice(-40).map((m) => ({
+      transcript: fromCleanStart(nextTranscript.slice(-40)).map((m) => ({
         ...m,
         content: m.content.map((b) => (b.type === 'image' || b.type === 'document' ? { type: 'text' as const, text: `[Attached ${b.type === 'image' ? 'photo' : 'PDF'}]` } : b)),
       })),
@@ -408,7 +421,7 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
 
   return (
     <View className="flex-1 bg-ng-bg" style={{ paddingTop: insets.top }}>
-      <KeyboardAvoidingView behavior="padding" className="flex-1">
+      <View className="flex-1" style={{ paddingBottom: keyboard }}>
         <View className="flex-row items-center gap-3 px-5 pb-2 pt-4">
           {expertId ? (
             <IconButton accessibilityLabel="Back" onPress={() => navigation.goBack()}>
@@ -427,6 +440,8 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
                     ? 'Paste an application question'
                     : expert?.kind === 'deen'
                       ? 'Answers from the Quran and Sunnah'
+                      : expert?.kind === 'coach'
+                        ? 'Knows your Fitbit, prayers and plan'
                       : `Knows ${profileFacts(expert?.profile ?? null)} things about you`
                 : demo
                   ? 'Demo mode · simulated answers'
@@ -527,7 +542,7 @@ function ChatScreen({ expertId, ask, voice }: { expertId?: string; ask?: { text:
           locked={waiting}
           listenKey={listenKey}
         />
-      </KeyboardAvoidingView>
+      </View>
 
       <Sheet visible={menu} onClose={() => setMenu(false)}>
         <Text className="font-display text-xl text-ng-ink">{expertId ? `${expert?.emoji ?? ''} ${expert?.name ?? ''}` : 'Ask AI'}</Text>

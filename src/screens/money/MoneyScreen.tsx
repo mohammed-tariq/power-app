@@ -26,6 +26,7 @@ import { Card, Eyebrow, Muted, ProgressBar, Screen, ScreenTitle } from '../../co
 import { useDatabase } from '../../context/DatabaseContext';
 import { useExpenseQuickAdd } from '../../context/ExpenseQuickAddContext';
 import { EXPENSE_CATEGORIES, labelForCategoryId, normalizeExpenseCategoryId, type ExpenseCategoryId } from '../../data/expenseCategories';
+import { labelForSubcategory, subcategoriesFor } from '../../data/expenseSubcategories';
 import {
   deleteExpense,
   getExpenseCategoryTargets,
@@ -40,8 +41,12 @@ import { ng } from '../../theme/nightGarden';
 import { formatMoney } from '../../utils/money';
 import { useMoneyDisplay } from '../../hooks/useMoneyDisplay';
 import { BudgetsSheet } from './BudgetsSheet';
-import { getDebts, getPurchaseGoals } from '../../db/moneyRepos';
+import { getAllContributions, getDebts, getPurchaseGoals } from '../../db/moneyRepos';
+import { savingsPlan } from '../../utils/savings';
+import { getAutoLogSince } from '../../services/autoLog';
+import { checkSmsWithPopup } from '../../services/smsCheck';
 import { CurrencySheet, NetWorthCard } from './NetWorthScreen';
+import { refundInfo, splitInfo } from '../../services/splitNote';
 import { showAlert } from '../../components/Dialog';
 import { ProfileButton } from '../../components/ProfileButton';
 
@@ -76,6 +81,7 @@ export function MoneyScreen() {
   const [threeMonthAvg, setThreeMonthAvg] = useState<Map<string, number>>(new Map());
   const [walletOn, setWalletOn] = useState<boolean | null>(null);
   const [budgetsOpen, setBudgetsOpen] = useState(false);
+  const [autoSince, setAutoSince] = useState<number | null>(null);
   const [savings, setSavings] = useState<{ count: number; saved: number; price: number }>({ count: 0, saved: 0, price: 0 });
   const [debts, setDebts] = useState<{ owe: number; owed: number; loans: number }>({ owe: 0, owed: 0, loans: 0 });
   const [refreshing, setRefreshing] = useState(false);
@@ -111,9 +117,11 @@ export function MoneyScreen() {
       }
     }
     setThreeMonthAvg(avg);
-    const [goals, ds] = await Promise.all([getPurchaseGoals(db), getDebts(db)]);
+    const [goals, ds, deposits] = await Promise.all([getPurchaseGoals(db), getDebts(db), getAllContributions(db)]);
+    setAutoSince(await getAutoLogSince());
     const active = goals.filter((g) => g.status === 'saving');
-    setSavings({ count: active.length, saved: active.reduce((t, g) => t + g.saved, 0), price: active.reduce((t, g) => t + g.price, 0) });
+    // One shared pot: everything deposited, less what bought items cost.
+    setSavings({ count: active.length, saved: savingsPlan(goals, deposits, 0).pot, price: active.reduce((t, g) => t + g.price, 0) });
     const left = (k: string) => ds.filter((d) => d.kind === k && d.status === 'open').reduce((t, d) => t + Math.max(0, d.principal - d.paid), 0);
     setDebts({ owe: left('i_owe'), owed: left('owed_to_me'), loans: left('loan') });
   }, [db]);
@@ -130,9 +138,11 @@ export function MoneyScreen() {
     }, []),
   );
 
+  // Pulling down also reads new bank SMS and says what it found.
   const onRefresh = async () => {
     setRefreshing(true);
     try {
+      if (db) await checkSmsWithPopup(db, { onChange: bump, onReview: () => navigation.navigate('PaymentsImport') });
       await load();
     } finally {
       setRefreshing(false);
@@ -156,10 +166,16 @@ export function MoneyScreen() {
   const projected = dayN ? (total / dayN) * daysInMonth : total;
   const pacePct = budgetTotal ? Math.round(((budgetTotal - projected) / budgetTotal) * 100) : 0;
 
+  const [openCat, setOpenCat] = useState<string | null>(null);
   const budgets = EXPENSE_CATEGORIES.filter((c) => targets.has(c.id)).map((c) => {
     const limit = targets.get(c.id)!;
     const spent = spentBy.get(c.id) ?? 0;
-    return { id: c.id, label: c.label, limit, spent, left: limit - spent, ratio: spent / limit };
+    // Where it went inside the category, biggest first: "Lunch AED 300 · Dinner AED 180".
+    const subs = subcategoriesFor(c.id)
+      .map((x) => ({ label: x.label, amt: expenses.reduce((t, e) => t + (normalizeExpenseCategoryId(e.category) === c.id && e.subcategory === x.id ? e.amount : 0), 0) }))
+      .filter((x) => x.amt > 0)
+      .sort((a, b) => b.amt - a.amt);
+    return { id: c.id, label: c.label, limit, spent, left: limit - spent, ratio: spent / limit, subs };
   });
   const over = [...budgets].filter((b) => b.spent > b.limit).sort((a, b) => b.spent / b.limit - a.spent / a.limit)[0];
 
@@ -257,15 +273,46 @@ export function MoneyScreen() {
               {budgets.map((b) => {
                 const warn = b.ratio >= 0.85;
                 const isOver = b.ratio > 1;
+                const open = openCat === b.id;
                 return (
                   <View key={b.id} className="gap-[5px]">
-                    <View className="flex-row justify-between">
-                      <Text className="font-inter text-[13px] text-ng-ink">{b.label}</Text>
-                      <Text className="font-inter text-[13px]" style={{ color: isOver ? OVER.line : warn ? ng.amber : ng.muted }}>
-                        {formatMoney(b.spent)} / {formatMoney(b.limit, false)}
-                      </Text>
-                    </View>
-                    <ProgressBar value={b.ratio} height={5} color={isOver ? OVER.line : warn ? ng.amber : ng.emerald} />
+                    <Pressable
+                      disabled={!b.subs.length}
+                      onPress={() => setOpenCat(open ? null : b.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: open }}
+                      accessibilityHint={b.subs.length ? 'Shows where it went inside this category' : undefined}
+                      className="gap-[5px]"
+                    >
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-row items-center gap-1">
+                          <Text className="font-inter text-[13px] text-ng-ink">{b.label}</Text>
+                          {b.subs.length ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={13} color={ng.muted} /> : null}
+                        </View>
+                        <Text className="font-inter text-[13px]" style={{ color: isOver ? OVER.line : warn ? ng.amber : ng.muted }}>
+                          {formatMoney(b.spent)} / {formatMoney(b.limit, false)}
+                        </Text>
+                      </View>
+                      <ProgressBar value={b.ratio} height={5} color={isOver ? OVER.line : warn ? ng.amber : ng.emerald} />
+                    </Pressable>
+                    {open ? (
+                      <View className="ml-3 gap-2 border-l border-ng-line pb-1 pl-3 pt-1">
+                        {b.subs.map((x) => (
+                          <View key={x.label} className="gap-1">
+                            <View className="flex-row justify-between">
+                              <Text className="font-inter text-[12px] text-ng-ink">{x.label}</Text>
+                              <Text className="font-inter text-[12px] text-ng-muted">
+                                {formatMoney(x.amt)} · {Math.round((x.amt / Math.max(b.spent, 0.01)) * 100)}%
+                              </Text>
+                            </View>
+                            <ProgressBar value={x.amt / Math.max(b.spent, 0.01)} height={4} color={ng.partial} />
+                          </View>
+                        ))}
+                        {b.spent - b.subs.reduce((t, x) => t + x.amt, 0) > 0.5 ? (
+                          <Muted className="text-[11px]">Not sorted: {formatMoney(b.spent - b.subs.reduce((t, x) => t + x.amt, 0))}</Muted>
+                        ) : null}
+                      </View>
+                    ) : null}
                   </View>
                 );
               })}
@@ -331,6 +378,13 @@ export function MoneyScreen() {
 
         {/* Everything else in one compact list */}
         <Card style={{ paddingVertical: 4, gap: 0 }}>
+          <MoneyRow icon="bar-chart-outline" label="Months" value="How each month went" onPress={() => navigation.navigate('Months')} />
+          <MoneyRow
+            icon="chatbox-ellipses-outline"
+            label="From bank SMS"
+            value={autoSince ? 'Auto' : 'Find missed'}
+            onPress={() => navigation.navigate('PaymentsImport')}
+          />
           <MoneyRow
             icon="flag-outline"
             label="Saving for"
@@ -466,11 +520,16 @@ function MoneyRow({
       <View className="h-9 w-9 items-center justify-center rounded-xl bg-ng-raised">
         <Ionicons name={icon} size={17} color={amber ? ng.amber : ng.emerald} />
       </View>
-      <View className="flex-1">
-        <Text className="font-inter-medium text-[15px] text-ng-ink">{label}</Text>
+      {/* The label keeps its line; a long value is the one that gets cut. */}
+      <View className="flex-shrink-0">
+        <Text className="font-inter-medium text-[15px] text-ng-ink" numberOfLines={1}>
+          {label}
+        </Text>
         {alert ? <Text className="font-inter-medium text-xs text-ng-amber">{alert}</Text> : null}
       </View>
-      <Text className="font-inter text-[13px] text-ng-muted">{value}</Text>
+      <Text className="flex-1 text-right font-inter text-[13px] text-ng-muted" numberOfLines={1}>
+        {value}
+      </Text>
       <Ionicons name="chevron-forward" size={16} color={ng.faint} />
     </Pressable>
   );
@@ -598,10 +657,13 @@ function ReceiptStack({
                         {e.title}
                       </Text>
                       <Muted className="text-xs">
-                        {cat} · {whenLabel(e.spent_at ?? e.date)}
+                        {cat}
+                        {e.subcategory ? ` · ${labelForSubcategory(e.subcategory)}` : ''} · {whenLabel(e.spent_at ?? e.date)}
+                        {splitInfo(e)?.split ? <Text style={{ color: ng.amber }}> · Split</Text> : null}
+                        {refundInfo(e.notes) ? <Text style={{ color: ng.emerald }}> · Refunded</Text> : null}
                       </Muted>
                     </View>
-                    <Text className="font-inter-semibold text-[15px] text-ng-ink">-{formatMoney(e.amount)}</Text>
+                    <Text className="font-inter-semibold text-[15px] text-ng-ink">{e.amount ? '-' : ''}{formatMoney(e.amount)}</Text>
                   </Pressable>
                 </Animated.View>
               );

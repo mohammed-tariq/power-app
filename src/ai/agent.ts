@@ -1,6 +1,10 @@
 import { format } from 'date-fns';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { COACH_VOICE } from '../coach/ai';
+import { coachContext } from '../coach/data';
+import { COACH_TOOLS } from '../coach/tools';
+
 import { callAi } from './client';
 import { getPrompt } from './prompts';
 import { getAiPrefs } from './settings';
@@ -36,7 +40,7 @@ const MAX_STEPS = 6;
 
 /** Questions that need reasoning over the data go to the smart model; logging and look-ups stay fast. */
 const ANALYSIS =
-  /\b(why|analy[sz]e|analysis|compare|comparison|trends?|patterns?|insights?|review|how (was|were|did|am|is|consistent)|advice|advise|suggest|recommend|should i|improve|break ?down|summar(y|ise|ize)|reflect|progress|plan (my|for|out)|make a plan|forecast|afford)\b/i;
+  /\b(help me|how (do|can|should) i|i want to|i need to|thinking of|planning|get my|why|analy[sz]e|analysis|compare|comparison|trends?|patterns?|insights?|review|how (was|were|did|am|is|consistent)|advice|advise|suggest|recommend|should i|improve|break ?down|summar(y|ise|ize)|reflect|progress|plan (my|for|out)|make a plan|forecast|afford)\b/i;
 
 /** Rules the app depends on, kept out of the user-editable assistant prompt so a custom prompt can't drop them. */
 const TOOL_RULES = `Rules for tools (always follow):
@@ -44,6 +48,68 @@ const TOOL_RULES = `Rules for tools (always follow):
 - Never make up an amount the user didn't give; ask how much instead of calling the tool.
 - Handle every request in the message. If you look something up in order to act, make the write call as soon as you have the result.
 - After a card is skipped, it was not saved; don't say it was.`;
+
+/** Main Ask AI only (experts offer instead): decide where things belong and propose them. */
+const ACT_RULES = `Act on what the user tells you:
+- When they mention a plan, an intention, something to buy, a deadline, a commitment or a new routine, even casually or with "maybe" ("I want to buy an iPhone in maybe 7 months", "need to renew my visa by March", "thinking of joining a gym"), decide where it belongs and call that write tool in the same turn. The confirm card lets them say no, so don't just comment on it and don't ask "shall I add it?".
+- Where things go:
+  - Buying something later: add_purchase_goal, with the target date from their timing. If they gave no price, use a realistic current price in the UAE and say in your reply that it's an estimate they can change.
+  - A one-off thing to do: add_task, with a due date when one is implied ("by March" = the last day they could do it).
+  - A bigger aim over months (fitness, career, money, deen): add_journey_task in the area it fits, at the current level if it's for now or a later level if it's further off. Prefer Journey over add_goal.
+  - Something to do regularly: add_habit. Cigarettes and PMO: log_journey_habits.
+  - Someone to call, message or visit regularly: add_keep_in_touch. "I called uncle": log_keep_in_touch.
+  - Spending: add_expense. Money owed: add_debt.
+- Pick the single best place. If it's already in the snapshot below, don't add it again; edit it if something changed.
+- In your reply, say in one short line where you put it and why, e.g. "Saved it as a savings goal for July 2027 so you can see what to put aside each month."
+- When they ask what to do, or say they're bored or stuck, suggest one or two concrete things from the snapshot (this level's Journey tasks, open tasks, people due a call), not things from earlier in the chat.
+- Big aims ("help me get my driving licence", "I want to switch jobs", "plan Umrah") get broken into 3 to 6 concrete steps with dates spread over a sensible time, each saved where it belongs (tasks for near steps, Journey levels for the bigger milestones). Propose them all in one turn.
+- Look things up instead of guessing: when a plan or goal depends on a real-world fact (a price, a fee, a requirement, opening hours, a rule), call search_web first and use what it finds, mentioning the source briefly. Use it for a savings goal's price before estimating.
+- When they mention something lasting about themselves (new job, moved home, bank, family news, health, a routine, a preference), call remember so every chat knows it. Not for one-off events.
+- Changes to what exists go through edit_* tools: "I bought the iPhone" = edit_purchase_goal status bought; "move my goal to June" = edit_goal; "I paid off the loan" = edit_debt status settled; "drop the gym habit" = delete_habit.`;
+
+/** Messages sent to the model: the recent part of the chat only, so old topics don't resurface. */
+const RECENT = 16;
+
+/** What's true right now, from the read tools this chat may use. Fresh for every message. */
+async function liveSnapshot(db: SQLiteDatabase, tools: AiTool[]): Promise<string> {
+  const read = async (name: string, input: Record<string, unknown> = {}): Promise<unknown> => {
+    const t = tools.find((x) => x.spec.name === name && x.kind === 'read');
+    if (!t) return undefined;
+    try {
+      return await t.run(db, input);
+    } catch {
+      return undefined;
+    }
+  };
+  type Row = Record<string, unknown>;
+  const [overview, tasks, journey, goals, people] = (await Promise.all([
+    read('get_overview'),
+    read('list_tasks'),
+    read('get_journey'),
+    read('list_purchase_goals'),
+    read('list_keep_in_touch'),
+  ])) as [Row | undefined, Row[] | undefined, Row | undefined, { items?: Row[]; savedPotAed?: number; monthlyAmountAed?: number } | undefined, Row[] | undefined];
+  const snap = {
+    today: overview,
+    open_tasks: tasks?.slice(0, 25).map((t) => ({ id: t.id, title: t.title, due: t.due, repeats: t.repeats || undefined })),
+    journey: journey?.level
+      ? {
+          level: journey.level,
+          finish_by: journey.finish_by,
+          open_this_level: (journey.open_tasks as Row[] | undefined)?.map((t) => ({ id: t.id, area: t.area, text: t.text })),
+        }
+      : undefined,
+    saving_for: goals?.items
+      ? {
+          pot: goals.savedPotAed,
+          monthly: goals.monthlyAmountAed,
+          in_order: goals.items.filter((g) => g.status === 'saving').map((g) => ({ id: g.id, title: g.title, price: g.priceAed, ready: g.planReady ?? 'someday' })),
+        }
+      : undefined,
+    keep_in_touch_due: people?.filter((p) => String(p.status).includes('due') || String(p.status).includes('late')).map((p) => `${p.name} (${p.status})`),
+  };
+  return `Right now (fresh for this message; trust it over anything said earlier in the chat: a task or plan mentioned earlier but missing here is done or gone):\n${JSON.stringify(snap)}`;
+}
 
 export function tierFor(text: string): 'fast' | 'smart' {
   return text.length > 240 || ANALYSIS.test(text) ? 'smart' : 'fast';
@@ -63,10 +129,36 @@ function lastUserText(history: AiMessage[]): string {
 export type ChatContext = { expert?: ExpertRow | null };
 
 async function toolsForChat(ctx: ChatContext): Promise<AiTool[]> {
+  // The coach can do everything Ask AI can, plus meals, weight and its own settings.
+  if (ctx.expert?.kind === 'coach') {
+    // Its own "remember" (into the coach's profile) wins over the general one; every name only once.
+    const seen = new Set<string>();
+    return [...expertTools(ctx.expert).slice(0, 1), ...COACH_TOOLS, ...toolsFor((await getAiPrefs()).privacy)].filter((t) => !seen.has(t.spec.name) && !!seen.add(t.spec.name));
+  }
   return ctx.expert ? expertTools(ctx.expert) : toolsFor((await getAiPrefs()).privacy);
 }
 
-const today = () => `Today is ${format(new Date(), 'EEEE d MMMM yyyy')}.`;
+/** The coach's instructions: its voice, everything it may see, and what it remembers. */
+async function coachSystem(db: SQLiteDatabase, e: ExpertRow, about: string): Promise<string> {
+  return `${COACH_VOICE}
+
+In chat:
+- Answer in a few short sentences first; give a plan (bed time, walk, meals, training) as a short list only when asked or clearly useful.
+- When the user tells you what they ate, call log_meal. Their weight: log_weight. Goals, usual day, injuries or foods: update_coach_settings. Lasting facts about them: remember.
+- You can change anything in the app with the tools (tasks, habits, Journey, notes, reminders…). Do the whole job when they explain something.
+- Say which data you used in one short line at the end ("Used: 7 nights of sleep, prayer times").
+
+What you remember about them:
+${e.profile?.trim() || '(nothing yet)'}
+${about ? `\nAbout the user (shared):\n${about}\n` : ''}
+<data>
+${await coachContext(db)}
+</data>
+
+${today()}`;
+}
+
+const today = () => `Today is ${format(new Date(), 'EEEE d MMMM yyyy')}, and it's ${format(new Date(), 'h:mm a')} now. Don't ask about prayers or meals whose time has already passed today; ask about the next one.`;
 
 /** An expert's instructions: shaped by its kind, with everything in its profile. */
 function expertSystem(e: ExpertRow, about: string): string {
@@ -131,7 +223,7 @@ ${today()}`;
   }
 
   const profile = known ?? '(Nothing yet. Ask a couple of short questions to learn their situation, and mention they can import what their old AI chats know from your profile screen.)';
-  return `You are ${e.name} ${e.emoji}, a personal expert inside Ihsan, an app for a Muslim professional in Dubai. Your area: ${e.focus || e.name}.
+  return `You are ${e.name} ${e.emoji}, a personal expert inside Sabr, an app for a Muslim professional in Dubai. Your area: ${e.focus || e.name}.
 
 What you know about the user (treat it as true unless they correct it):
 ${profile}
@@ -152,11 +244,17 @@ export async function runAssistantTurn(db: SQLiteDatabase, history: AiMessage[],
   const tools = await toolsForChat(ctx);
   // The editable prompt sets tone; these rules about using tools always apply.
   const about = await aboutMeText();
-  const system = ctx.expert
+  const system = ctx.expert?.kind === 'coach'
+    ? `${await coachSystem(db, ctx.expert, about)}\n\n${TOOL_RULES}\n\n${ACT_RULES}`
+    : ctx.expert
     ? `${expertSystem(ctx.expert, about)}\n\n${TOOL_RULES}`
-    : `${await getPrompt('assistant')}${about ? `\n\nAbout the user:\n${about}` : ''}\n\n${TOOL_RULES}`;
+    : `${await getPrompt('assistant')}${about ? `\n\nAbout the user:\n${about}` : ''}\n\n${TOOL_RULES}\n\n${ACT_RULES}\n\n${await liveSnapshot(db, tools)}`;
   const messages = [...history];
   const start = history.length;
+  // Only the recent part of the chat goes to the model, starting at a plain user message.
+  const recent = fromCleanStart(history.slice(-RECENT));
+  // A long run of tool steps can leave no plain user message in the window; then keep from the last one.
+  const from = history.length - (recent.length ? recent : fromCleanStart(history)).length;
   // Experts give considered advice, so they always use the stronger model.
   // Advisors and the applications expert give considered answers; the writer is quick edits.
   const tier = ctx.expert ? (ctx.expert.kind === 'writer' ? 'fast' : 'smart') : tierFor(lastUserText(history));
@@ -166,7 +264,7 @@ export async function runAssistantTurn(db: SQLiteDatabase, history: AiMessage[],
 
   let retried = false;
   for (let step = 0; step < MAX_STEPS; step++) {
-    const res = await callAi({ feature: 'assistant', tier, system, messages, tools: tools.length ? tools.map((t) => t.spec) : undefined, maxTokens });
+    const res = await callAi({ feature: 'assistant', tier, system, messages: messages.slice(from), tools: tools.length ? tools.map((t) => t.spec) : undefined, maxTokens });
     costUsd += res.usage.costUsd;
 
     const calls = res.content.filter((b): b is Extract<AiBlock, { type: 'tool_call' }> => b.type === 'tool_call');
@@ -224,7 +322,7 @@ export async function resumeWithDecisions(db: SQLiteDatabase, messages: AiMessag
       ? d.error
         ? `Failed: ${d.error}`
         : `Done: ${d.result?.message ?? 'ok'}`
-      : 'Skipped by the user: this was NOT saved. Do not say it was added, and do not retry it unless they ask.',
+      : 'Skipped by the user: this was NOT saved. Do not say it was added. Do not propose it again, or a reworded version of it, in this turn: ask in one short line what they would like instead.',
     isError: !!d.error,
   }));
   // Models tend to report a skipped card as done unless the user says so in plain words.
@@ -247,9 +345,19 @@ export function withUserText(history: AiMessage[], text: string): AiMessage[] {
   return withUserContent(history, [{ type: 'text', text }]);
 }
 
+/**
+ * Drops leading messages until the transcript starts with a plain user message. Keeping only the last
+ * N messages can cut between a tool call and its result; Gemini then rejects every later request
+ * ("function_response.name: Name cannot be empty").
+ */
+export function fromCleanStart(history: AiMessage[]): AiMessage[] {
+  const k = history.findIndex((m) => m.role === 'user' && !m.content.some((b) => b.type === 'tool_result'));
+  return k <= 0 ? (k === 0 ? history : []) : history.slice(k);
+}
+
 /** Like withUserText, for a message that also carries photos or PDFs. */
 export function withUserContent(history: AiMessage[], blocks: AiBlock[]): AiMessage[] {
-  const msgs = [...history];
+  const msgs = fromCleanStart(history);
   let ai = -1;
   for (let k = msgs.length - 1; k >= 0; k--) {
     if (msgs[k]!.role === 'assistant') {

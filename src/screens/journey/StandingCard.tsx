@@ -6,14 +6,13 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 
 import { Card, Muted } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
-import { areaName } from '../../journey/areas';
 import { loadStandingLogs, standingOf, type StandingLogs } from '../../journey/standing';
+import { CAMPS, levelDeadline } from '../../journey/engine';
 import { useJourney } from '../../journey/useJourney';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { ng } from '../../theme/nightGarden';
 import { WeighInSheet } from '../today/WeighInSheet';
 import { JourneyMountain } from './JourneyMountain';
-import { stageOf } from './JourneyToday';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -38,6 +37,13 @@ export function StandingCard() {
   if (!journey || !journey.data.areas.length) return null;
   const { states, level } = journey;
   const day = differenceInCalendarDays(new Date(), parseISO(journey.firstDay)) + 1;
+  const prayerDays = journey.prayers && !journey.prayers.met ? journey.prayers.need - journey.prayers.kept : 0;
+  const leftText = [
+    level.open.length ? `${level.open.length} to-do${level.open.length === 1 ? '' : 's'}` : null,
+    prayerDays ? `${prayerDays} prayer day${prayerDays === 1 ? '' : 's'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' and ');
   const openJourney = () => navigation.navigate('Main', { screen: 'Journey' });
 
   return (
@@ -54,15 +60,17 @@ export function StandingCard() {
               {journey.startDay ? 'Where you stand' : `Where you stand · day ${day}`}
             </Text>
             <Text className="font-display text-xl text-ng-ink">
-              Level {level.level} <Text className="font-inter text-[13px] text-ng-muted">· {stageOf(level.level)}</Text>
+              Level {level.level} <Text className="font-inter text-[13px] text-ng-muted">· {level.stage}</Text>
             </Text>
           </View>
           <Text className="pb-1 font-inter-semibold text-[13px] text-ng-emerald">Journey ›</Text>
         </View>
         <Muted className="px-4 pb-3 pt-0.5 text-xs">
           {journey.startDay
-            ? `Camps start counting on ${format(parseISO(journey.startDay), 'd MMM')}`
-            : `${level.toNext} camp${level.toNext === 1 ? '' : 's'} to Level ${level.level + 1}`}
+            ? `Your journey starts on ${format(parseISO(journey.startDay), 'd MMM')}`
+            : leftText
+              ? `${leftText} left for Level ${level.level + 1}${level.level < CAMPS ? ` · finish by ${format(parseISO(levelDeadline(level.level)), 'd MMM')}` : ''}`
+              : `Ready for Level ${level.level + 1}`}
         </Muted>
       </Pressable>
 
@@ -98,7 +106,7 @@ export function StandingCard() {
               sub={
                 st.cigs ? (
                   <>
-                    {st.cigs.limit ? `limit ${st.cigs.limit}` : 'smoke-free camp'}
+                    {st.cigs.limit ? `limit ${st.cigs.limit}` : 'smoke-free level'}
                     {st.cigs.over ? <Text style={{ color: ng.amber }}>{` · over on ${st.cigs.over} of ${st.cigs.nights}`}</Text> : ' · within it'}
                   </>
                 ) : (
@@ -113,7 +121,7 @@ export function StandingCard() {
                 st.pmo ? (
                   <>
                     {`best ${st.pmo.best}`}
-                    {st.pmo.slips ? <Text style={{ color: ng.amber }}>{` · ${st.pmo.slips} slip${st.pmo.slips === 1 ? '' : 's'} this camp`}</Text> : ' · no slips this camp'}
+                    {st.pmo.slips ? <Text style={{ color: ng.amber }}>{` · ${st.pmo.slips} slip${st.pmo.slips === 1 ? '' : 's'} this level`}</Text> : ' · no slips this level'}
                   </>
                 ) : (
                   'from Journey · Daily'
@@ -132,26 +140,7 @@ export function StandingCard() {
                 </>
               }
             />
-            <Tile
-              label="Upskill"
-              value={st.upskill ? `${st.upskill.done}` : '—'}
-              unit={st.upskill ? `of ${st.upskill.total}` : undefined}
-              sub={st.upskill ? 'modules done' : 'add the course in Learn'}
-            />
-            <Tile
-              label={st.nights ? `Nights kept · ${areaName(st.nights.area)}` : 'Nights kept'}
-              value={st.nights ? `${st.nights.kept}` : '—'}
-              unit={st.nights ? 'kept' : undefined}
-              sub={
-                st.nights
-                  ? st.nights.kept >= st.nights.need
-                    ? 'enough for this camp ✓'
-                    : `${st.nights.need - st.nights.kept} more to the next camp`
-                  : 'starts with day 1'
-              }
-            />
           </View>
-          {!journey.startDay ? <Falls falls={st.falls} /> : null}
           <WeighInSheet visible={weighing} onClose={() => setWeighing(false)} last={st.weight?.now ?? null} goal={logs?.goal ?? null} />
         </>
       ) : null}
@@ -183,29 +172,6 @@ function Tile({ label, value, unit, sub, onPress }: { label: string; value: stri
   ) : (
     <View className={box} style={{ width: '48.6%' }}>
       {body}
-    </View>
-  );
-}
-
-/** Slips shown next to the comebacks: honest, and the way back is always the next night. */
-function Falls({ falls: f }: { falls: { falls: number; comebacks: number; twiceInARow: boolean; lastWasFall: boolean } }) {
-  let text: React.ReactNode;
-  if (!f.falls) text = 'No falls in the last two weeks. Keep the chain going tonight.';
-  else
-    text = (
-      <>
-        Last two weeks: <Text style={{ color: ng.amber }}>{`${f.falls} fall${f.falls === 1 ? '' : 's'}`}</Text>,{' '}
-        <Text style={{ color: ng.emerald }}>{`${f.comebacks} comeback${f.comebacks === 1 ? '' : 's'}`}</Text>.{' '}
-        {f.lastWasFall
-          ? 'Last night slipped, so tonight is your comeback. The basics are enough.'
-          : f.twiceInARow
-            ? 'Two nights in a row slipped once. Tonight is a fresh start.'
-            : 'You never missed twice in a row.'}
-      </>
-    );
-  return (
-    <View className="mx-3 mb-3.5 rounded-2xl border border-ng-amber-line px-3 py-2.5" style={{ backgroundColor: '#1E1B12' }}>
-      <Text className="font-inter text-xs leading-[18px] text-ng-ink">{text}</Text>
     </View>
   );
 }

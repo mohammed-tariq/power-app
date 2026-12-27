@@ -30,6 +30,8 @@ type AiRequest = {
   messages: Message[];
   tools?: Tool[];
   maxTokens?: number;
+  /** Look something up with Google Search instead of a normal reply (Gemini only). */
+  webSearch?: boolean;
 };
 
 type AiResponse = {
@@ -56,6 +58,11 @@ const PRICES: Record<string, [number, number]> = {
   // Gemini (paid tier; free-tier keys are billed $0 by Google but this still estimates spend for the cap).
   'gemini-3.1-flash-lite': [0.25, 1.5],
   'gemini-3-flash-preview': [0.5, 3],
+  'gemini-3.8-flash': [0.75, 3.75],
+  'gemini-3.6-flash': [0.75, 3.75],
+  'gemini-3.1-pro-preview': [2, 12],
+  'gemini-4-neon': [3, 15],
+  'gemini-4-carbon': [4, 20],
 };
 
 const cors = {
@@ -185,6 +192,8 @@ async function callOpenAICompatible(s: Settings, model: string, req: AiRequest, 
       max_tokens: req.maxTokens ?? 8000,
       messages,
       tools: req.tools?.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
+      // Quick replies think less; planning keeps Gemini's default (high).
+      ...(req.tier === 'fast' && base.includes('generativelanguage') && model.includes('flash') ? { reasoning_effort: 'low' } : {}),
       ...(base.includes('openrouter.ai') ? { usage: { include: true } } : {}), // OpenRouter: returns the real cost
     }),
   });
@@ -219,6 +228,53 @@ async function callOpenAICompatible(s: Settings, model: string, req: AiRequest, 
   };
 }
 
+// ── Web search (Gemini's Google Search grounding) ─────────────────────────
+
+/** One grounded Gemini call through the native API (search can't be mixed with the app's tools); answer plus sources. */
+async function searchGemini(s: Settings, req: AiRequest, timeoutMs: number): Promise<AiResponse> {
+  const base = (s.base_url ?? '').replace(/\/$/, '').replace(/\/openai$/, '');
+  const model = s.model_fast;
+  const query = req.messages
+    .flatMap((m) => m.content)
+    .filter((b) => b.type === 'text')
+    .map((b) => (b as { text: string }).text)
+    .join('\n');
+  const res = await fetch(`${base}/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': s.api_key!, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: req.system }] },
+      contents: [{ role: 'user', parts: [{ text: query }] }],
+      tools: [{ google_search: {} }],
+    }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  const data = await res.json();
+  const cand = data.candidates?.[0];
+  type Part = { text?: string; thought?: boolean };
+  const answer = ((cand?.content?.parts ?? []) as Part[])
+    .filter((p) => p.text && !p.thought)
+    .map((p) => p.text)
+    .join('');
+  const seen = new Set<string>();
+  const sources: string[] = [];
+  for (const c of (cand?.groundingMetadata?.groundingChunks ?? []) as { web?: { uri?: string; title?: string } }[]) {
+    if (!c.web?.uri || seen.has(c.web.uri) || sources.length >= 6) continue;
+    seen.add(c.web.uri);
+    sources.push(`- ${c.web.title ?? 'Source'}: ${c.web.uri}`);
+  }
+  const input = data.usageMetadata?.promptTokenCount ?? 0;
+  const output = (data.usageMetadata?.candidatesTokenCount ?? 0) + (data.usageMetadata?.thoughtsTokenCount ?? 0);
+  const [pin, pout] = PRICES[model] ?? [0, 0];
+  return {
+    content: [{ type: 'text', text: `${answer.trim() || 'Nothing useful came up.'}${sources.length ? `\n\nSources:\n${sources.join('\n')}` : ''}` }],
+    stopReason: 'end',
+    model,
+    usage: { input, output, costUsd: (input * pin + output * pout) / 1e6 },
+  };
+}
+
 // ── Busy providers (free tiers often return 503 / 429) ─────────────────────────
 
 const BUSY = [408, 429, 500, 502, 503, 529];
@@ -230,6 +286,8 @@ const ATTEMPT_MS = { fast: 25_000, smart: 60_000 };
 function statusOf(e: unknown): number {
   const name = (e as { name?: string }).name;
   if (name === 'TimeoutError' || name === 'AbortError' || name === 'APIConnectionTimeoutError') return 408;
+  // fetch failed before any response ("error sending request … connection error"): retry like a busy provider.
+  if (e instanceof TypeError || name === 'APIConnectionError') return 503;
   const status = (e as { status?: number }).status;
   return typeof status === 'number' ? status : Number(String(e instanceof Error ? e.message : e).slice(0, 3)) || 0;
 }
@@ -285,6 +343,25 @@ Deno.serve(async (request: Request) => {
   const primary = req.tier === 'smart' ? s.model_smart : s.model_fast;
   const backup = req.tier === 'smart' ? s.model_fast : s.model_smart;
   const deadline = Date.now() + BUDGET_MS;
+  if (req.webSearch) {
+    if (s.provider !== 'openai_compatible' || !s.base_url?.includes('generativelanguage')) {
+      return json({ error: 'provider_error', message: 'Web search needs Gemini as the AI provider.' }, 502);
+    }
+    try {
+      const out = await withRetry(deadline, ATTEMPT_MS.fast, (ms) => searchGemini(s, req, ms));
+      await admin.from('ai_usage').insert({
+        user_id: user.id,
+        feature: req.feature,
+        model: out.model,
+        input_tokens: out.usage.input,
+        output_tokens: out.usage.output,
+        cost_usd: out.usage.costUsd,
+      });
+      return json({ ...out, spentUsd: total + out.usage.costUsd, capUsd: Number(s.monthly_cap_usd) });
+    } catch (e) {
+      return json({ error: BUSY.includes(statusOf(e)) ? 'provider_busy' : 'provider_error', message: e instanceof Error ? e.message : String(e) }, 502);
+    }
+  }
   const call = (m: string) =>
     withRetry(deadline, ATTEMPT_MS[req.tier] ?? ATTEMPT_MS.fast, (ms) => (s.provider === 'openai_compatible' ? callOpenAICompatible(s, m, req, ms) : callAnthropic(s, m, req, ms)));
   let model = primary;
@@ -294,7 +371,8 @@ Deno.serve(async (request: Request) => {
       out = await call(primary);
     } catch (e) {
       // Still busy after retries: the other configured model usually has its own capacity / quota.
-      if (backup === primary || !BUSY.includes(statusOf(e)) || deadline - Date.now() < 10_000) throw e;
+      // A model name the provider doesn't know (404) also falls back, so a bad preset never breaks Ask AI.
+      if (backup === primary || ![...BUSY, 404].includes(statusOf(e)) || deadline - Date.now() < 10_000) throw e;
       model = backup;
       out = await call(backup);
     }

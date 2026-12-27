@@ -7,36 +7,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { IconButton, Muted, Screen, ScreenTitle } from '../../components/ui';
 import { useDatabase } from '../../context/DatabaseContext';
 import { getDueFlashcards } from '../../db/learningRepos';
+import { MORE_SETTINGS, MORE_YOURS, openMoreItem, type MoreItem } from '../../navigation/moreItems';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { getDisplayName, setDisplayName } from '../../services/profile';
 import { ng } from '../../theme/nightGarden';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-
-type Item = {
-  key: keyof RootStackParamList;
-  params?: RootStackParamList[keyof RootStackParamList];
-  label: string;
-  hint: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-};
-
-/** What you use, apart from how the app is set up. */
-const YOURS: Item[] = [
-  { key: 'Main', params: { screen: 'GoalsTasks', params: { screen: 'Focus', params: { tab: 'Tasks' } } }, label: 'Plan', hint: 'Tasks, goals and focus', icon: 'checkbox-outline' },
-  { key: 'Main', params: { screen: 'GoalsTasks', params: { screen: 'Focus', params: { tab: 'Habits' } } }, label: 'Habits', hint: 'Tick today, see your streaks', icon: 'flame-outline' },
-  { key: 'Courses', label: 'Courses', hint: 'Ongoing, upcoming and completed', icon: 'school-outline' },
-  { key: 'Library', label: 'Library', hint: 'Books, articles and videos with AI summaries', icon: 'library-outline' },
-  { key: 'PointsNotes', label: 'Notes', hint: 'Folders and pages', icon: 'layers-outline' },
-  { key: 'Review', label: 'Weekly review', hint: 'Your week and month in plain numbers', icon: 'stats-chart-outline' },
-];
-
-const SETTINGS: Item[] = [
-  { key: 'AboutMe', label: 'About me', hint: 'Facts every expert and Ask AI should know', icon: 'person-outline' },
-  { key: 'Notifications', label: 'Notifications', hint: 'Salah, Fajr alarm, tasks, bills, quiet hours', icon: 'notifications-outline' },
-  { key: 'Account', label: 'Account & sync', hint: 'Back up to the cloud, use on more phones', icon: 'cloud-outline' },
-  { key: 'AiSettings', label: 'AI settings', hint: 'Budget, privacy, instructions', icon: 'sparkles-outline' },
-];
 
 /** Opened from the profile button: everything that isn't on the bottom bar. */
 export function ProfileScreen() {
@@ -52,11 +28,11 @@ export function ProfileScreen() {
     if (db) void getDueFlashcards(db).then((c) => setDue(c.length)).catch(() => {});
   }, [db]);
 
-  const row = (it: Item) => (
+  const row = (it: MoreItem) => (
     <Pressable
       key={it.label}
       accessibilityRole="button"
-      onPress={() => (navigation.navigate as (name: string, params?: object) => void)(it.key, it.params)}
+      onPress={() => openMoreItem(navigation, it)}
       className="flex-row items-center gap-3 rounded-2xl border border-ng-line bg-ng-card px-4 py-3.5 active:opacity-80"
     >
       <View className="h-10 w-10 items-center justify-center rounded-xl bg-ng-raised">
@@ -95,11 +71,11 @@ export function ProfileScreen() {
       </View>
       <View className="gap-2.5">
         <Muted className="text-xs uppercase tracking-[1px]">Your stuff</Muted>
-        {YOURS.map(row)}
+        {MORE_YOURS.map(row)}
       </View>
       <View className="gap-2.5">
         <Muted className="text-xs uppercase tracking-[1px]">Settings</Muted>
-        {SETTINGS.map(row)}
+        {MORE_SETTINGS.map(row)}
       </View>
     </Screen>
   );

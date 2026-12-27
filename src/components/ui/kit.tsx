@@ -3,7 +3,9 @@
  * segmented control, date field) so new screens don't re-roll them.
  */
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useAutoFocus } from '../../hooks/useAutoFocus';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,7 +19,11 @@ export function StackHeader({ title, subtitle, right }: { title: string; subtitl
   const navigation = useNavigation();
   return (
     <View className="flex-row items-center gap-3">
-      <IconButton accessibilityLabel="Back" onPress={() => navigation.goBack()}>
+      {/* Opened from a notification or link there's nothing behind: go to Today instead. */}
+      <IconButton
+        accessibilityLabel="Back"
+        onPress={() => (navigation.canGoBack() ? navigation.goBack() : (navigation.navigate as (n: string, p?: object) => void)('Main', { screen: 'Home' }))}
+      >
         <Ionicons name="chevron-back" size={20} color={ng.ink} />
       </IconButton>
       <View className="flex-1">
@@ -33,14 +39,16 @@ export function StackHeader({ title, subtitle, right }: { title: string; subtitl
 
 let fieldSeq = 0;
 
-export function Field({ label, hint, multiline, ...rest }: TextInputProps & { label: string; hint?: string }) {
+export function Field({ label, hint, multiline, autoFocus, ...rest }: TextInputProps & { label: string; hint?: string }) {
   const [nid] = useState(() => `field-${fieldSeq++}`);
+  const ref = useAutoFocus(autoFocus);
   return (
     <View className="gap-1.5">
       <Text nativeID={nid} className="font-inter text-[13px] text-ng-muted">
         {label}
       </Text>
       <TextInput
+        ref={ref}
         accessibilityLabelledBy={nid}
         placeholderTextColor={ng.faint}
         multiline={multiline}

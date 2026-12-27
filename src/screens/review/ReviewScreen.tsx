@@ -370,7 +370,7 @@ function ShareSheet({ visible, week, prev, onClose }: { visible: boolean; week: 
         </View>
         <View className="gap-4 rounded-[28px] border p-[22px]" style={{ backgroundColor: '#13221A', borderColor: '#2C4A3A' }}>
           <View className="flex-row items-center justify-between">
-            <Text style={{ fontFamily: fonts.displayBold, fontSize: 15, color: ng.ink }}>Ihsan</Text>
+            <Text style={{ fontFamily: fonts.displayBold, fontSize: 15, color: ng.ink }}>Sabr</Text>
             <Muted className="text-xs">{format(parseISO(week.days[0]!.day), 'd')} to {format(parseISO(week.days[6]!.day), 'd MMM')}</Muted>
           </View>
           <View className="flex-row gap-2">

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { useAutoFocus } from '../../hooks/useAutoFocus';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { format } from 'date-fns';
@@ -27,6 +29,7 @@ const PRIORITY: { id: TaskPriority; label: string }[] = [
 
 /** v2 "New task" sheet: title, when, priority, repeat. Photos/sketches stay in the full editor. */
 export function AddTaskSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const focusRef = useAutoFocus(visible);
   const insets = useSafeAreaInsets();
   const { db, bump } = useDatabase();
   const [title, setTitle] = useState('');
@@ -88,10 +91,10 @@ export function AddTaskSheet({ visible, onClose }: { visible: boolean; onClose: 
               Task
             </Text>
             <TextInput
+              ref={focusRef}
               accessibilityLabelledBy="task-title"
               value={title}
               onChangeText={setTitle}
-              autoFocus
               placeholder="e.g. Renew gym membership"
               placeholderTextColor={ng.faint}
               returnKeyType="done"

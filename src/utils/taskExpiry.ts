@@ -114,6 +114,11 @@ export function isTaskDoneToday(row: Pick<TaskRow, 'completed_at'>): boolean {
   return row.completed_at != null && row.completed_at >= startOfDay(new Date()).getTime();
 }
 
+/** Still to do: a one-off never ticked, or a repeating task not ticked today. */
+export function isTaskOpen(row: Pick<TaskRow, 'completed_at' | 'recurrence'>): boolean {
+  return row.recurrence === 'none' || !row.recurrence ? row.completed_at == null : !isTaskDoneToday(row);
+}
+
 /** Still belongs on today's lists: not a one-off finished before today. */
 export function isTaskOpenOrDoneToday(row: Pick<TaskRow, 'completed_at' | 'recurrence'>): boolean {
   if (row.completed_at == null || isTaskDoneToday(row)) return true;

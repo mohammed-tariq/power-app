@@ -31,8 +31,8 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
 /** Google's OpenAI-compatible endpoint; keys from aistudio.google.com work on the free tier. */
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const GEMINI_PRESETS = {
-  fast: ['gemini-3.1-flash-lite', 'gemini-3-flash-preview'],
-  smart: ['gemini-3-flash-preview', 'gemini-3.1-flash-lite'],
+  fast: ['gemini-3.8-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'],
+  smart: ['gemini-3.1-pro-preview', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash'],
 };
 const PROVIDER_LABEL: Record<ProviderChoice, string> = { claude: 'Claude', gemini: 'Gemini', openrouter: 'OpenRouter', custom: 'Custom' };
 

@@ -1,4 +1,4 @@
-import { addDays, format, parseISO, startOfWeek, subDays } from 'date-fns';
+import { addDays, addMonths, endOfMonth, format, parseISO, startOfWeek, subDays } from 'date-fns';
 
 import type {
   AreaConfig,
@@ -246,11 +246,27 @@ export function areaState(
   };
 }
 
-export function journeyLevel(camps: number[]): { level: number; total: number; into: number; toNext: number } {
-  const total = camps.reduce((s, c) => s + c, 0);
-  const level = Math.floor(total / CAMPS_PER_LEVEL);
-  const into = total - level * CAMPS_PER_LEVEL;
-  return { level, total, into, toNext: CAMPS_PER_LEVEL - into };
+/** One shared level: all areas move up together, so the level is the lowest camp. */
+export const sharedLevel = (camps: number[]) => (camps.length ? Math.max(1, Math.min(...camps)) : 1);
+
+export const stageOf = (level: number) => (level <= 5 ? 'Foundation' : level <= 10 ? 'Build' : 'Mastery');
+
+/**
+ * The day to finish a level by. The ladders are dated to real months (Ramadan at Level 2, April at
+ * Level 4, March 2028 at Level 15), so Level 1 ends with January 2027 and each level after it gets a month.
+ */
+export const levelDeadline = (level: number): string => dayKey(endOfMonth(addMonths(parseISO('2027-01-01'), level - 1)));
+
+/**
+ * The to-dos for reaching the next level: every area's tasks at this level, plus any older ones still
+ * open (carried forward or brought back). Tasks left behind aren't listed.
+ */
+export function levelTodos(items: JourneyItemRow[], level: number): { open: JourneyItemRow[]; done: JourneyItemRow[] } {
+  const tasks = items.filter((i) => i.kind === 'milestone' && !i.skipped_at && i.level <= level);
+  return {
+    open: tasks.filter((i) => !i.done_at),
+    done: tasks.filter((i) => i.done_at && i.level === level),
+  };
 }
 
 /** The area that most needs you: lowest camp, ignoring areas held only by a date or a doctor. */

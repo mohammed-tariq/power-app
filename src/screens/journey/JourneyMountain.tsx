@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
-import { areaColor, areaName } from '../../journey/areas';
+import { areaColor, areaLetter } from '../../journey/areas';
 import { CAMPS } from '../../journey/engine';
 import type { AreaKey } from '../../journey/types';
 import { fonts, ng } from '../../theme/nightGarden';
@@ -139,8 +139,8 @@ export function JourneyMountain({
             {/* A bigger invisible target than the bead itself. */}
             <Circle cx={x} cy={y} r={BEAD + 3} fill="transparent" />
             <Circle cx={x} cy={y} r={BEAD} fill={areaColor(area)} stroke={SKY} strokeWidth={1.1} />
-            <SvgText x={x} y={y + 2.7} textAnchor="middle" fill={ng.bg} fontSize={7.5} fontFamily={fonts.interSemibold}>
-              {areaName(area)[0]}
+            <SvgText x={x} y={y + 2.7} textAnchor="middle" fill={ng.bg} fontSize={areaLetter(area).length > 1 ? 6.2 : 7.5} fontFamily={fonts.interSemibold}>
+              {areaLetter(area)}
             </SvgText>
           </G>
         ))}

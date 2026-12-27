@@ -1,3 +1,4 @@
+import { formatDistanceToNowStrict } from 'date-fns';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -154,6 +155,7 @@ export function NetWorthScreen() {
                 <Muted className="text-xs">
                   {k.label}
                   {a.currency === 'INR' ? ` · ₹${Math.round(a.amount).toLocaleString('en-IN')}` : ''}
+                  {a.auto_at ? <Text style={{ color: ng.emerald }}>{` · auto · ${formatDistanceToNowStrict(a.auto_at)} ago`}</Text> : null}
                 </Muted>
               </View>
               <Text className="font-inter-semibold text-[15px] text-ng-ink">{formatMoney(assetAed(a))}</Text>
@@ -175,6 +177,11 @@ export function NetWorthScreen() {
           <Text className="font-inter-semibold text-[15px] text-ng-ink">{formatMoney(nw.owedToMe)}</Text>
         </Pressable>
         <Button label="Add bank, cash, gold…" variant="subtle" onPress={() => setEditing('new')} />
+        <Pressable accessibilityRole="button" onPress={() => navigation.navigate('PaymentsImport')} className="items-center pt-2 active:opacity-70">
+          <Text className="font-inter-semibold text-[13px] text-ng-emerald">
+            {nw.assets.some((a) => a.source) ? 'Bank balances update from your bank alerts' : 'Fill bank balances from your bank SMS'}
+          </Text>
+        </Pressable>
       </Card>
 
       <Card style={{ gap: 4 }}>

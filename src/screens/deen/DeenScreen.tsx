@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +31,6 @@ import {
 import { ng } from '../../theme/nightGarden';
 import { comingUp } from '../../utils/islamicCalendar';
 import { consecutiveDays } from '../../utils/streaks';
-import { BedtimeCard } from './BedtimeCard';
 import { DhikrCard } from './DhikrCard';
 import { AfterSalahCard, NameOfDayCard, SalawatCard } from './DhikrExtras';
 import { KhatmCard } from './KhatmCard';
@@ -45,12 +44,11 @@ const isPrayed = (r?: FardPrayerLogRow) => r?.status === 'on_time' || r?.status 
 type Days = { today: PrayerDay; tomorrow: PrayerDay; label: string };
 
 /** v2 Deen: today's prayers, missed/qadha, month grid, dhikr, khatm, bedtime, coming up. */
-type DeenTab = 'salah' | 'dhikr' | 'quran' | 'night';
+/** Two tabs: the prayers, and everything else you recite or read. The night check-in lives in Journey. */
+type DeenTab = 'salah' | 'practice';
 const TABS: { value: DeenTab; label: string }[] = [
   { value: 'salah', label: 'Salah' },
-  { value: 'dhikr', label: 'Dhikr' },
-  { value: 'quran', label: 'Quran' },
-  { value: 'night', label: 'Night' },
+  { value: 'practice', label: 'Dhikr & Quran' },
 ];
 
 export function DeenScreen() {
@@ -67,6 +65,11 @@ export function DeenScreen() {
   const [todayMood, setTodayMoodState] = useState<MoodId | null>(null);
   /** Chosen tab; null until picked, so the default can follow the time of day. */
   const [picked, setPicked] = useState<DeenTab | null>(null);
+  // Opened asking for a tab (Home's Dhikr tile): show it, even if the screen was already open.
+  const route = useRoute<RouteProp<MainTabParamList, 'Spiritual'>>();
+  useEffect(() => {
+    if (route.params?.tab) setPicked(route.params.tab);
+  }, [route.params?.tab, route.params?.at]);
 
   const today = dayKey(new Date(now));
 
@@ -146,9 +149,7 @@ export function DeenScreen() {
   const qadhaOwed = logs.filter((l) => l.status === 'missed').sort((a, b) => (a.day < b.day ? 1 : -1));
 
   const hijri = formatHijri(days?.today.hijri ?? null);
-  // Between Isha and Fajr the page opens on Night; otherwise on Salah.
-  const isNight = days ? now >= days.today.times.isha || now < days.today.times.fajr : false;
-  const tab: DeenTab = picked ?? (isNight ? 'night' : 'salah');
+  const tab: DeenTab = picked ?? 'salah';
 
   return (
     <>
@@ -304,19 +305,12 @@ export function DeenScreen() {
           </>
         ) : null}
 
-        {tab === 'dhikr' ? (
+        {tab === 'practice' ? (
           <>
             <AfterSalahCard todayLogs={todayLogs} days={days} now={now} />
             <DhikrCard />
-            <NameOfDayCard now={now} />
-            <SalawatCard days={days} now={now} />
-          </>
-        ) : null}
-
-        {tab === 'quran' ? (
-          <>
             <KhatmCard hijri={days?.today.hijri ?? null} />
-            {/* Mood → verse + hadith (also drives Today's verse card) */}
+            {/* Mood → a verse and a hadith for how you feel */}
             <View className="gap-2">
               <Muted>How are you feeling?</Muted>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
@@ -350,30 +344,8 @@ export function DeenScreen() {
                 </View>
               ))}
             </View>
-          </>
-        ) : null}
-
-        {tab === 'night' ? (
-          <>
-            <BedtimeCard />
-            {days ? (
-              <Card style={{ padding: 16, gap: 4 }}>
-                <View className="flex-row items-baseline justify-between">
-                  <Text className="font-inter-semibold text-[15px] text-ng-ink">
-                    Fajr {now < days.today.times.fajr ? 'today' : 'tomorrow'}
-                  </Text>
-                  <Text className="font-inter-semibold text-[15px] text-ng-amber">
-                    {formatTime(now < days.today.times.fajr ? days.today.times.fajr : days.tomorrow.times.fajr)}
-                  </Text>
-                </View>
-                <Muted className="text-xs">
-                  in {formatCountdown((now < days.today.times.fajr ? days.today.times.fajr : days.tomorrow.times.fajr) - now)}
-                </Muted>
-                <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Notifications')} hitSlop={6} className="pt-1">
-                  <Text className="font-inter-semibold text-[12.5px] text-ng-amber">Fajr wake-up alarm ›</Text>
-                </Pressable>
-              </Card>
-            ) : null}
+            <NameOfDayCard now={now} />
+            <SalawatCard days={days} now={now} />
           </>
         ) : null}
       </Screen>

@@ -21,7 +21,7 @@ const MOON = '#A9B4FF';
 
 /**
  * Opening: the Isha crescent sets as the Fajr sun rises over a green horizon,
- * then "Ihsan · إحسان" fades in. About 1.8 s, then it fades away into the app.
+ * then "Sabr · صبر" fades in. About 1.8 s, then it fades away into the app.
  */
 export function LaunchOverlay({ onDone }: Props) {
   const moon = useSharedValue(0); // 0 = up, 1 = set
@@ -65,8 +65,8 @@ export function LaunchOverlay({ onDone }: Props) {
         <View style={styles.horizon} />
       </View>
       <Animated.View style={[{ alignItems: 'center', gap: 2, marginTop: 22 }, wordStyle]}>
-        <Text style={styles.word}>Ihsan</Text>
-        <Text style={styles.arabic}>إحسان</Text>
+        <Text style={styles.word}>Sabr</Text>
+        <Text style={styles.arabic}>صبر</Text>
       </Animated.View>
     </Animated.View>
   );

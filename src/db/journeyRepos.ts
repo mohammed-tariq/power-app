@@ -24,16 +24,26 @@ export type JourneyData = {
   unseen: JourneyLevelUpRow[];
 };
 
+/** Areas taken out of Journey for good. Their rows stay in the database but never show. */
+const REMOVED_AREAS: AreaKey[] = ['people', 'learning', 'selfcare'];
+
 export async function getJourney(db: SQLiteDatabase, now = new Date()): Promise<JourneyData> {
   const since = format(subDays(now, 70), 'yyyy-MM-dd');
-  const [areas, items, nights, weeks, unseen] = await Promise.all([
+  const [allAreas, allItems, allNights, allWeeks, unseen] = await Promise.all([
     db.getAllAsync<JourneyAreaRow>('SELECT * FROM journey_areas ORDER BY sort_order'),
     db.getAllAsync<JourneyItemRow>('SELECT * FROM journey_items ORDER BY area, level, sort_order'),
     db.getAllAsync<JourneyNightRow>('SELECT * FROM journey_nights WHERE day >= ?', [since]),
     db.getAllAsync<JourneyWeekRow>('SELECT * FROM journey_weeks WHERE week >= ?', [since]),
     db.getAllAsync<JourneyLevelUpRow>('SELECT * FROM journey_levelups WHERE seen = 0 ORDER BY at'),
   ]);
-  return { areas, items, nights, weeks, unseen };
+  const shown = (x: { area: AreaKey }) => !REMOVED_AREAS.includes(x.area);
+  return {
+    areas: allAreas.filter(shown),
+    items: allItems.filter(shown),
+    nights: allNights.filter(shown),
+    weeks: allWeeks.filter(shown),
+    unseen,
+  };
 }
 
 export async function upsertNight(
@@ -151,7 +161,7 @@ export async function resetJourney(db: SQLiteDatabase, day: string): Promise<voi
   await db.runAsync('DELETE FROM journey_nights');
   await db.runAsync('DELETE FROM journey_weeks');
   await db.runAsync('DELETE FROM journey_levelups');
-  await db.runAsync("UPDATE journey_items SET done_at = NULL, updated_at = ? WHERE kind = 'milestone' AND done_at IS NOT NULL", [t]);
+  await db.runAsync("UPDATE journey_items SET done_at = NULL, skipped_at = NULL, updated_at = ? WHERE kind = 'milestone' AND (done_at IS NOT NULL OR skipped_at IS NOT NULL)", [t]);
   await db.runAsync('UPDATE journey_areas SET camp = 1, camp_started = ?, updated_at = ?', [day, t]);
   await AsyncStorage.setItem(JOURNEY_START_KEY, day);
 }

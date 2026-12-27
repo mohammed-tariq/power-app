@@ -33,6 +33,7 @@ import {
   normalizeExpenseCategoryId,
   type ExpenseCategoryId,
 } from '../../data/expenseCategories';
+import { labelForSubcategory, subcategoriesFor } from '../../data/expenseSubcategories';
 import { getMonthToDateRange, getPeriodRange, type SpendPeriod } from '../../utils/spendPeriod';
 
 const PERIOD_LABEL: Record<SpendPeriod, string> = {
@@ -112,6 +113,17 @@ export function ExpensesScreen() {
     const m = new Map<string, number>();
     for (const e of expenses) {
       const k = normalizeExpenseCategoryId(e.category);
+      m.set(k, (m.get(k) ?? 0) + e.amount);
+    }
+    return m;
+  }, [expenses]);
+
+  /** Spend per "category|subcategory" in the period. */
+  const periodBySub = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of expenses) {
+      if (!e.subcategory) continue;
+      const k = `${normalizeExpenseCategoryId(e.category)}|${e.subcategory}`;
       m.set(k, (m.get(k) ?? 0) + e.amount);
     }
     return m;
@@ -221,7 +233,7 @@ export function ExpensesScreen() {
           </Text>
           <Text className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">
             Lets the app suggest an expense sheet when Wallet / Pay apps post a payment notification.
-            Tap to open system settings and allow Ihsan.
+            Tap to open system settings and allow Sabr.
           </Text>
         </Pressable>
       ) : null}
@@ -315,6 +327,10 @@ export function ExpensesScreen() {
               const pctOfTotal =
                 totalSpend > 0 && amt > 0 ? Math.round((amt / totalSpend) * 1000) / 10 : 0;
               const trackBg = isDark ? 'bg-white/10' : 'bg-ink-faint/25';
+              const subs = subcategoriesFor(c.id)
+                .map((x) => ({ ...x, amt: periodBySub.get(`${c.id}|${x.id}`) ?? 0 }))
+                .filter((x) => x.amt > 0)
+                .sort((a, b) => b.amt - a.amt);
               return (
                 <View key={c.id} className="mb-4 border-b border-ink-faint/8 pb-4 last:mb-0 last:border-b-0 last:pb-0 dark:border-white/8">
                   <View className="flex-row items-start justify-between gap-3">
@@ -348,6 +364,16 @@ export function ExpensesScreen() {
                       }}
                     />
                   </View>
+                  {subs.length ? (
+                    <View className="mt-2.5 gap-1 pl-14">
+                      {subs.map((x) => (
+                        <View key={x.id} className="flex-row items-center justify-between">
+                          <Text className={`text-xs ${muted}`}>{x.label}</Text>
+                          <Text className={`text-xs font-semibold tabular-nums ${main}`}>{formatAmountAed(x.amt)}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
@@ -525,6 +551,7 @@ export function ExpensesScreen() {
                     <Text className={`mt-1 text-xs ${muted}`}>
                       {format(when, 'MMM d, yyyy · h:mm a')}
                       {` · ${cat}`}
+                      {item.subcategory ? ` · ${labelForSubcategory(item.subcategory)}` : ''}
                       {item.is_planned ? ' · planned' : ''}
                     </Text>
                     {item.notes ? (

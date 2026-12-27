@@ -7,7 +7,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
  * an applications expert answers job-application questions from your CVs; a deen expert answers questions of faith
  * from the Quran and Sunnah, with references.
  */
-export type ExpertKind = 'advisor' | 'writer' | 'applications' | 'deen';
+export type ExpertKind = 'advisor' | 'writer' | 'applications' | 'deen' | 'coach';
 
 /** A mini AI advisor for one part of life (hair, skin, career…). `profile` is markdown: what it knows about the user. */
 export type ExpertRow = {
@@ -41,6 +41,17 @@ export async function seedStarterExperts(db: SQLiteDatabase): Promise<void> {
     );
   }
   await AsyncStorage.setItem(SEEDED_KEY, '1');
+}
+
+export const COACH_ID = 'expert_coach';
+
+/** The health and routine coach: one fixed expert, made the first time it's opened. */
+export async function ensureCoachExpert(db: SQLiteDatabase): Promise<void> {
+  const t = Date.now();
+  await db.runAsync(
+    "INSERT OR IGNORE INTO experts (id, name, emoji, kind, focus, profile, sort_order, created_at, updated_at) VALUES (?, 'Coach', '💪', 'coach', 'Sleep, food, movement and routine, from your Fitbit and plan', NULL, -1, ?, ?)",
+    [COACH_ID, t, t],
+  );
 }
 
 export async function getExperts(db: SQLiteDatabase): Promise<ExpertRow[]> {
@@ -92,6 +103,7 @@ export const QUICK_REPLIES: Record<ExpertKind, string[]> = {
   writer: ['Copy', 'Shorter', 'More formal', 'Friendlier', 'Funny', 'Bullet points', 'Grammar only'],
   applications: ['Copy', 'Shorter', 'More detail', 'More formal', 'Frontend role', 'Full stack role', 'FDE role'],
   deen: ['Copy', 'More evidence', 'Madhab views', 'Simpler'],
+  coach: ['Copy', 'Make it easier', 'Why?'],
 };
 
 export const profileFacts = (profile: string | null) => (profile ?? '').split('\n').filter((l) => /^\s*[-*•]\s+\S/.test(l)).length;

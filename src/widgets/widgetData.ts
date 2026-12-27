@@ -4,9 +4,8 @@ import { getDatabase } from '../db/connection';
 import { getFardPrayersInRange, upsertFardPrayer } from '../db/prayerRepos';
 import { getChallenges } from '../db/challengeRepos';
 import { getJourney, getJourneyStart } from '../db/journeyRepos';
-import { areaName } from '../journey/areas';
 import { challengeLength } from '../journey/challenges';
-import { areaState, closestCamps, isCounted, journeyLevel, nightKey, parseJson } from '../journey/engine';
+import { isCounted, levelTodos, nightKey, parseJson, sharedLevel, stageOf } from '../journey/engine';
 import type { FardPrayerKey } from '../db/types';
 import { getDhikr, getDhikrList, saveDhikr, withTap, type DhikrItem, type DhikrState } from '../services/deenLocal';
 import { FARD_ORDER, duePrayers, findNextPrayer, formatCountdown, formatShortTime, formatTime, loadPrayerDays } from '../services/prayerTimes';
@@ -68,12 +67,12 @@ export type JourneyWidgetData = {
   stage: 'Foundation' | 'Build' | 'Mastery';
   /** Levels into this stage (1–5), for the stage bar. */
   intoStage: number;
-  toNext: number;
+  /** To-dos for the next level: still open, and done. */
+  todos: { open: number; done: number };
   /** Day N of the journey, or the day it starts. */
   day: number | null;
   startsOn: string | null;
   tonight: { done: number; of: number };
-  closest: { area: string; left: number; unit: string } | null;
   challenge: { title: string; done: number; of: number } | null;
 };
 
@@ -85,31 +84,28 @@ export async function getJourneyWidgetData(): Promise<JourneyWidgetData | null> 
   if (!data.areas.length) return null;
   const night = nightKey(now);
   const start = (await getJourneyStart()) ?? data.areas.map((a) => a.camp_started).sort()[0]!;
-  const states = data.areas.map((a) => areaState(a, data.items, data.nights, data.weeks, night));
-  const lv = journeyLevel(data.areas.map((a) => a.camp));
+  const level = sharedLevel(data.areas.map((a) => a.camp));
+  const todos = levelTodos(data.items, level);
   const row = (area: string) => data.nights.find((n) => n.area === area && n.day === night);
   const has = (area: string) => data.areas.some((a) => a.area === area);
   // Same three answers as Journey's Daily card.
   const checks = [
     has('deen') ? !!row('deen') && isCounted(row('deen')!) : null,
-    has('habits') ? parseJson<{ pmo?: boolean | null }>(row('habits')?.answers_json)?.pmo != null : null,
+    // Habits not logged count as no cigarettes and PMO-free, so they're always answered.
+    has('habits') ? true : null,
     has('selfcare') ? !!parseJson<{ routine?: boolean }>(row('selfcare')?.answers_json)?.routine : null,
   ].filter((x): x is boolean => x !== null);
-  const close = closestCamps(states).find((s) => s.left > 0);
   const { challenges, days } = await getChallenges(db);
   const c = challenges.find((x) => x.month === night.slice(0, 7));
   const started = night >= start;
   return {
-    level: lv.level,
-    stage: lv.level <= 5 ? 'Foundation' : lv.level <= 10 ? 'Build' : 'Mastery',
-    intoStage: ((lv.level - 1) % 5) + 1,
-    toNext: lv.toNext,
+    level,
+    stage: stageOf(level),
+    intoStage: ((level - 1) % 5) + 1,
+    todos: { open: todos.open.length, done: todos.done.length },
     day: started ? Math.round((parseISO(night).getTime() - parseISO(start).getTime()) / 86_400_000) + 1 : null,
     startsOn: started ? null : format(parseISO(start), 'd MMM'),
     tonight: { done: checks.filter(Boolean).length, of: checks.length },
-    closest: close
-      ? { area: areaName(close.area.area), left: close.left, unit: close.progress.unit === 'nights' ? (close.left === 1 ? 'night' : 'nights') : close.left === 1 ? 'week' : 'weeks' }
-      : null,
     challenge: c
       ? c.kind === 'daily'
         ? { title: c.title, done: (days[c.id] ?? []).length, of: challengeLength(c) }

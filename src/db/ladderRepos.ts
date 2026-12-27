@@ -24,9 +24,9 @@ export type LadderEditRow = {
 };
 
 /** The fields an edit may change. */
-export type ItemPatch = Partial<Pick<JourneyItemRow, 'level' | 'text' | 'hard' | 'need_json' | 'wait_json'>>;
+export type ItemPatch = Partial<Pick<JourneyItemRow, 'area' | 'level' | 'text' | 'hard' | 'need_json' | 'wait_json' | 'skipped_at'>>;
 
-const COLS = ['id', 'area', 'level', 'kind', 'text', 'hard', 'part', 'replaces', 'need_json', 'wait_json', 'done_at', 'sort_order', 'updated_at'] as const;
+const COLS = ['id', 'area', 'level', 'kind', 'text', 'hard', 'part', 'replaces', 'need_json', 'wait_json', 'done_at', 'skipped_at', 'sort_order', 'updated_at'] as const;
 
 async function record(db: SQLiteDatabase, e: Omit<LadderEditRow, 'id' | 'at' | 'undone_at' | 'updated_at'>): Promise<void> {
   const t = Date.now();
@@ -57,7 +57,7 @@ export async function editLadderItem(db: SQLiteDatabase, before: JourneyItemRow,
 }
 
 /** A new task (or rhythm) at the end of a camp. */
-export async function addLadderItem(db: SQLiteDatabase, area: AreaKey, level: number, kind: ItemKind, text: string): Promise<void> {
+export async function addLadderItem(db: SQLiteDatabase, area: AreaKey, level: number, kind: ItemKind, text: string): Promise<JourneyItemRow> {
   const last = await db.getFirstAsync<{ n: number | null }>('SELECT MAX(sort_order) AS n FROM journey_items WHERE area = ?', [area]);
   const row: JourneyItemRow = {
     id: Crypto.randomUUID(),
@@ -71,17 +71,25 @@ export async function addLadderItem(db: SQLiteDatabase, area: AreaKey, level: nu
     need_json: null,
     wait_json: null,
     done_at: null,
+    skipped_at: null,
     sort_order: (last?.n ?? 0) + 1,
     updated_at: Date.now(),
   };
   await writeItem(db, row);
-  await record(db, { area, item_id: row.id, action: 'add', summary: `Added to camp ${level}: ${text}`, before_json: null, after_json: JSON.stringify(row) });
+  await record(db, { area, item_id: row.id, action: 'add', summary: `Added to Level ${level}: ${text}`, before_json: null, after_json: JSON.stringify(row) });
+  return row;
+}
+
+/** A whole new row (a line with its counts, or a task), recorded so Undo can take it out again. */
+export async function addLadderRow(db: SQLiteDatabase, row: JourneyItemRow, summary: string): Promise<void> {
+  await writeItem(db, row);
+  await record(db, { area: row.area, item_id: row.id, action: 'add', summary, before_json: null, after_json: JSON.stringify(row) });
 }
 
 export async function removeLadderItem(db: SQLiteDatabase, item: JourneyItemRow): Promise<void> {
   // A plain delete, so sync carries it.
   await db.runAsync('DELETE FROM journey_items WHERE id = ?', [item.id]);
-  await record(db, { area: item.area, item_id: item.id, action: 'remove', summary: `Removed from camp ${item.level}: ${item.text}`, before_json: JSON.stringify(item), after_json: null });
+  await record(db, { area: item.area, item_id: item.id, action: 'remove', summary: `Removed from Level ${item.level}: ${item.text}`, before_json: JSON.stringify(item), after_json: null });
 }
 
 /** Only the newest change to an item can be undone, so an undo never wipes out a later change. */
@@ -98,8 +106,22 @@ export async function undoLadderEdit(db: SQLiteDatabase, edit: LadderEditRow): P
     const before = JSON.parse(edit.before_json) as JourneyItemRow;
     // Keep a task's tick as it is now; undo is about the ladder, not what you've done.
     const now = await db.getFirstAsync<{ done_at: number | null }>('SELECT done_at FROM journey_items WHERE id = ?', [edit.item_id]);
-    await writeItem(db, { ...before, done_at: now ? now.done_at : before.done_at, updated_at: Date.now() });
+    await writeItem(db, { ...before, skipped_at: before.skipped_at ?? null, done_at: now ? now.done_at : before.done_at, updated_at: Date.now() });
   }
   const t = Date.now();
   await db.runAsync('UPDATE journey_edits SET undone_at = ?, updated_at = ? WHERE id = ?', [t, t, edit.id]);
+}
+
+/**
+ * Moves every area up to the next level together. What's still open either comes along (carried to the
+ * new level) or is left behind; both are recorded in Ladder history, so each one can be brought back.
+ */
+export async function moveToNextLevel(db: SQLiteDatabase, level: number, open: JourneyItemRow[], carry: boolean, today: string): Promise<void> {
+  const next = level + 1;
+  for (const item of open) {
+    if (carry) await editLadderItem(db, item, { level: Math.max(item.level, next) }, `Carried to Level ${next}: ${item.text}`);
+    else await editLadderItem(db, item, { skipped_at: Date.now() }, `Left behind at Level ${level}: ${item.text}`);
+  }
+  // Plain update, so sync carries it; every area starts the new level today.
+  await db.runAsync('UPDATE journey_areas SET camp = ?, camp_started = ?, updated_at = ?', [next, today, Date.now()]);
 }

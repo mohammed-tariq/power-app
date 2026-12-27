@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 
-import { Card, Muted, ProgressBar, Screen } from '../../components/ui';
+import { FitbitCard } from '../../components/FitbitCard';
+import { Card, Muted, Screen } from '../../components/ui';
 import { StackHeader } from '../../components/ui/kit';
 import { useDatabase } from '../../context/DatabaseContext';
 import { setMilestoneDone } from '../../db/journeyRepos';
@@ -51,7 +52,7 @@ export function JourneyAreaScreen({ route, navigation }: Props) {
     <Screen withNav={false}>
       <StackHeader
         title={areaName(area)}
-        subtitle={editing ? 'Editing · every change can be undone' : `Camp ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`}
+        subtitle={editing ? 'Editing · every change can be undone' : `Level ${camp} of ${CAMPS}${camp === CAMPS ? ' · legend' : ''}`}
         right={
           <Pressable
             accessibilityRole="button"
@@ -82,18 +83,13 @@ export function JourneyAreaScreen({ route, navigation }: Props) {
         <Mountain camp={camp} color={color} />
       </Card>
 
+      {area === 'body' ? <FitbitCard /> : null}
+
       <Card>
-        <Muted className="text-xs uppercase tracking-[1px]">{camp < CAMPS ? `To reach camp ${camp + 1}` : 'Hold it all'}</Muted>
+        <Muted className="text-xs uppercase tracking-[1px]">At Level {camp}</Muted>
         {st.season ? <Text className="font-inter-semibold text-[13px] text-ng-amber">{st.season.name}: {st.season.line}</Text> : null}
         <Text className="font-inter text-[15px] text-ng-ink">{st.lineText || '—'}</Text>
         {st.line?.hard ? <Muted className="text-xs">Hard {unit === 'nights' ? 'day' : 'week'}: {st.line.hard}</Muted> : null}
-        <View className="flex-row justify-between">
-          <Muted className="text-xs">
-            {st.progress.counted} of {st.progress.need} {unit} kept
-          </Muted>
-          <Muted className="text-xs">{st.gateMet ? 'Done' : `${st.left} to go`}</Muted>
-        </View>
-        <ProgressBar value={st.progress.counted / st.progress.need} color={color} height={6} />
         {st.rhythms.map((r) => (
           <Muted key={r.id} className="text-xs">
             {strip(r.text)}
@@ -122,14 +118,11 @@ export function JourneyAreaScreen({ route, navigation }: Props) {
             </Pressable>
           );
         })}
-        {st.waiting ? (
-          <Muted className="text-xs">Your {unit} are done. This camp opens when: {st.waiting.wait.why}. Nothing else waits for it.</Muted>
-        ) : null}
       </Card>
 
       {next ? (
         <Card>
-          <Muted className="text-xs uppercase tracking-[1px]">At camp {camp + 1} you'll get</Muted>
+          <Muted className="text-xs uppercase tracking-[1px]">At Level {camp + 1} you'll get</Muted>
           <Text className="font-inter text-[14px] text-ng-muted">
             {[next.line && next.line.level === camp + 1 ? strip(next.line.text) : null, ...next.ms.map((m) => m.text)].filter(Boolean).join(' · ') ||
               'The same line, kept for longer'}
@@ -138,10 +131,10 @@ export function JourneyAreaScreen({ route, navigation }: Props) {
       ) : null}
 
       <Pressable onPress={() => setShowAll((v) => !v)} className="items-center py-1">
-        <Text className="font-inter-semibold text-[13px] text-ng-emerald">{showAll ? 'Hide the full ladder' : 'See all 15 camps'}</Text>
+        <Text className="font-inter-semibold text-[13px] text-ng-emerald">{showAll ? 'Hide the full ladder' : 'See all 15 levels'}</Text>
       </Pressable>
       {showAll ? (
-        <Muted className="text-xs">◇ a task to do once (tap to tick) · a line starting with + adds to the camp before</Muted>
+        <Muted className="text-xs">◇ a task to do once (tap to tick) · a line starting with + adds to the level before</Muted>
       ) : null}
       {showAll
         ? Array.from({ length: CAMPS }, (_, i) => i + 1).map((lvl) => {

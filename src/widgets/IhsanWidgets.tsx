@@ -83,20 +83,20 @@ export function AskWidget() {
     <FlexWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: ASK_URI }}
-      accessibilityLabel="Ask Ihsan"
+      accessibilityLabel="Ask Sabr"
       style={{ ...root, borderRadius: 28, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', flexGap: 10 }}
     >
       <FlexWidget style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' }}>
         <SvgWidget svg={SPARKLE} style={{ width: 22, height: 22 }} />
       </FlexWidget>
       <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
-        <TextWidget text="Ask Ihsan" style={{ fontSize: 14, color: INK, fontWeight: '600' }} />
+        <TextWidget text="Ask Sabr" style={{ fontSize: 14, color: INK, fontWeight: '600' }} />
         <TextWidget text="Ask, log or plan in plain words" style={{ fontSize: 11, color: MUTED }} maxLines={1} truncate="END" />
       </FlexWidget>
       <FlexWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: VOICE_URI }}
-        accessibilityLabel="Talk to Ihsan"
+        accessibilityLabel="Talk to Sabr"
         style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: CARD, alignItems: 'center', justifyContent: 'center' }}
       >
         <SvgWidget svg={MIC} style={{ width: 20, height: 20 }} />
@@ -141,7 +141,7 @@ function Tile({ label, value, sub, subColor = MUTED, uri }: { label: string; val
 
 const headline = (d: JourneyWidgetData) => (d.day != null ? `JOURNEY · DAY ${d.day}` : `JOURNEY · STARTS ${d.startsOn?.toUpperCase()}`);
 
-/** 4×2: level and stage, tonight's check-in, the closest camp and this month's challenge; ✦ opens Ask AI. */
+/** 4×2: level and stage, tonight's check-in, the to-dos for the next level and this month's challenge; ✦ opens Ask AI. */
 export function JourneyWidget({ data }: { data: JourneyWidgetData | null }) {
   if (!data) return <Loading label="Journey" />;
   return (
@@ -155,12 +155,15 @@ export function JourneyWidget({ data }: { data: JourneyWidgetData | null }) {
         <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
           <TextWidget text={headline(data)} style={{ fontSize: 10, color: EMERALD, letterSpacing: 0.06, fontWeight: '600' }} />
           <TextWidget text={`Level ${data.level}  ${data.stage}`} style={{ fontSize: 19, color: INK, fontWeight: '700' }} />
-          <TextWidget text={`${data.toNext} camp${data.toNext === 1 ? '' : 's'} to Level ${data.level + 1}`} style={{ fontSize: 10, color: MUTED }} />
+          <TextWidget
+            text={data.todos.open ? `${data.todos.open} to-do${data.todos.open === 1 ? '' : 's'} left for Level ${data.level + 1}` : `Ready for Level ${data.level + 1}`}
+            style={{ fontSize: 10, color: MUTED }}
+          />
         </FlexWidget>
         <FlexWidget
           clickAction="OPEN_URI"
           clickActionData={{ uri: ASK_URI }}
-          accessibilityLabel="Ask Ihsan"
+          accessibilityLabel="Ask Sabr"
           style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' }}
         >
           <SvgWidget svg={SPARKLE} style={{ width: 20, height: 20 }} />
@@ -175,7 +178,13 @@ export function JourneyWidget({ data }: { data: JourneyWidgetData | null }) {
           subColor={data.tonight.done >= data.tonight.of ? EMERALD : AMBER}
           uri={JOURNEY_URI}
         />
-        <Tile label="Closest camp" value={data.closest?.area ?? '—'} sub={data.closest ? `${data.closest.left} more ${data.closest.unit}` : 'all set'} uri={JOURNEY_URI} />
+        <Tile
+          label={`To Level ${data.level + 1}`}
+          value={data.todos.open ? `${data.todos.open} to do` : 'All done'}
+          sub={`${data.todos.done} done`}
+          subColor={data.todos.open ? MUTED : EMERALD}
+          uri={JOURNEY_URI}
+        />
         <Tile
           label="Challenge"
           value={data.challenge?.title ?? 'Pick one'}

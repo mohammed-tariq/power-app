@@ -4,7 +4,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { addDays, endOfDay, format, getDaysInMonth, parseISO, startOfDay, startOfMonth, subDays } from 'date-fns';
 
 import { labelForCategoryId, normalizeExpenseCategoryId } from '../data/expenseCategories';
+import { getJourney } from '../db/journeyRepos';
 import { getDebts } from '../db/moneyRepos';
+import { currentLine, needOf, sharedLevel } from '../journey/engine';
 import { getFardPrayersForDay } from '../db/prayerRepos';
 import { getExpenseCategoryTargets, getExpenseTotalsByCategoryInRange, getHabitLogs, getHabits, getSubscriptions, getTasks } from '../db/repos';
 import type { FardPrayerKey, TaskRow } from '../db/types';
@@ -14,6 +16,7 @@ import { formatAed } from '../utils/money';
 import { habitStreakDays } from '../utils/streaks';
 import { sortTasksForHomeTopFocus } from '../utils/taskExpiry';
 import { journeyBriefLine, planJourney } from './journeyNotifs';
+import { planKeepInTouch } from './keepInTouchNotifs';
 import { getNotifPrefs, getReminders, type NotifPrefs, type Reminder } from './prefs';
 import { CHANNELS, notificationsAllowed, setupNotifications } from './setup';
 
@@ -96,6 +99,10 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
     getReminders(),
   ]);
   const byDay = new Map(prayerDays.map((d) => [d.day, d]));
+  // The prayers this Journey level asks for: on weekends (where misses cluster) they always get a "time is ending" nudge.
+  const journeyPrayers = await getJourney(db, new Date())
+    .then((j) => new Set(needOf(currentLine(j.items.filter((i) => i.area === 'deen'), sharedLevel(j.areas.map((a) => a.camp)))).prayers ?? []))
+    .catch(() => new Set<string>());
   // Logged in the app or from a widget: drop that prayer's snoozes and anything still in the shade.
   for (const k of Object.keys(loggedToday) as FardPrayerKey[]) await clearSalahReminders(dayKey(today), k);
   const open = tasks.filter(isOpen);
@@ -120,15 +127,18 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
         data: { kind: 'salah', day: pd.day, key },
         exempt: true,
       });
-      if (p.lateNudge && (key !== 'isha' || next)) {
+      const weekendNeed = journeyPrayers.has(key) && [0, 6].includes(d.getDay());
+      if ((p.lateNudge || weekendNeed) && (key !== 'isha' || next)) {
         const end = prayerWindowEnd(key, pd, next ?? pd);
         const at = end - LATE_NUDGE_MIN * 60_000;
         if (at > start + 10 * 60_000) {
           out.push({
             id: `late-${pd.day}-${key}`,
             at,
-            title: `${pname} ends at ${clock(end)}`,
-            body: `${LATE_NUDGE_MIN} minutes left and it isn't logged yet.`,
+            title: weekendNeed ? `Weekend: ${pname} ends at ${clock(end)}` : `${pname} ends at ${clock(end)}`,
+            body: weekendNeed
+              ? `${LATE_NUDGE_MIN} minutes left. Your Journey needs it; don't let the weekend break the run.`
+              : `${LATE_NUDGE_MIN} minutes left and it isn't logged yet.`,
             channel: CHANNELS.salah,
             category: 'salah',
             url: 'ihsan://deen',
@@ -266,6 +276,15 @@ export async function planNotifications(db: SQLiteDatabase): Promise<number> {
       for (const j of await planJourney(db, p, now, habitsLeftToday)) out.push({ ...j, channel: CHANNELS.reminders });
     } catch (e) {
       console.warn('[notifications] journey', e);
+    }
+  }
+
+  // Keep in touch: one evening list of who's due.
+  if (p.keepInTouch) {
+    try {
+      for (const k of await planKeepInTouch(db, p, now, days)) out.push({ ...k, channel: CHANNELS.reminders });
+    } catch (e) {
+      console.warn('[notifications] keep in touch', e);
     }
   }
 

@@ -6,6 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import './src/theme/keyboardInterop';
 
 import {
   Inter_400Regular,
@@ -30,6 +32,7 @@ import { navTheme, RootNavigation, type RootStackParamList } from './src/navigat
 import { ng } from './src/theme/nightGarden';
 import { loadMoneyDisplay } from './src/utils/moneyDisplay';
 import { NotificationsBridge } from './src/notifications/NotificationsBridge';
+import { MoneyBridge } from './src/services/MoneyBridge';
 
 void loadMoneyDisplay();
 
@@ -37,6 +40,8 @@ void loadMoneyDisplay();
 const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['ihsan://'],
   config: {
+    // A screen opened from a notification or link sits on top of the tabs, so Back always has somewhere to go.
+    initialRouteName: 'Main',
     screens: {
       Main: {
         screens: {
@@ -45,13 +50,20 @@ const linking: LinkingOptions<RootStackParamList> = {
           Spiritual: 'deen',
           Money: 'money',
           Journey: 'journey',
+          Coach: 'coach',
+          Read: 'read',
           GoalsTasks: { screens: { Focus: 'plan', TaskDetail: 'task/:taskId' } },
         },
       },
       Streaks: 'habits',
+      KeepInTouch: 'keep-in-touch',
+      SavingsGoals: 'saving-for',
       Review: 'review',
       Subscriptions: 'subscriptions',
       Debts: 'debts',
+      PaymentsImport: 'payments',
+      Months: 'months',
+      NeedsYou: 'needs-you',
       Notifications: 'notifications',
     },
   },
@@ -83,6 +95,7 @@ function AppNavigation() {
               <RootNavigation />
             </ThemedAppShell>
             <NotificationsBridge />
+            <MoneyBridge />
           </ExpenseQuickAddProvider>
         </SyncProvider>
       </DatabaseProvider>
@@ -116,11 +129,15 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <AppNavigation />
-          <DialogHost />
-          {!androidBootDone && <LaunchOverlay onDone={onAndroidBootDone} />}
-        </ThemeProvider>
+        {/* Follows the keyboard frame by frame. React Native's own keyboard events measure it once,
+            mid-animation, so on edge-to-edge Android inputs often ended up behind the keyboard. */}
+        <KeyboardProvider statusBarTranslucent navigationBarTranslucent preserveEdgeToEdge>
+          <ThemeProvider>
+            <AppNavigation />
+            <DialogHost />
+            {!androidBootDone && <LaunchOverlay onDone={onAndroidBootDone} />}
+          </ThemeProvider>
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

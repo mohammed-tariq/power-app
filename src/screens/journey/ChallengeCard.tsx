@@ -79,7 +79,7 @@ export function ChallengeCard() {
     <Card style={{ gap: 10 }}>
       {!current ? (
         <>
-          <CardHead title={`${monthName(month)}'s challenge`} hint="One thing for the month, on top of your camps" />
+          <CardHead title={`${monthName(month)}'s challenge`} hint="One thing for the month, on top of your level" />
           {ideaFor(month) ? (
             <Muted className="text-[13px]">
               Planned for {monthName(month)}: <Text className="text-ng-ink">{ideaFor(month)!.title}</Text>
@@ -322,43 +322,5 @@ function ChallengePicker({
       {error ? <Text className="font-inter text-[13px] text-ng-danger">{error}</Text> : null}
       {own ? <Button label={startLabel} onPress={() => void start()} /> : null}
     </Sheet>
-  );
-}
-
-/** Progress tab: every month's challenge and how it went. */
-export function ChallengeHistory() {
-  const data = useChallenges();
-  if (!data || !data.challenges.length) return null;
-  const today = nightKey(new Date());
-  return (
-    <Card style={{ gap: 2, paddingBottom: 8 }}>
-      <Text className="font-display text-base text-ng-ink">Monthly challenges</Text>
-      {data.challenges.map((c, i) => {
-        const days = data.days[c.id] ?? [];
-        const ended = c.end_day < today;
-        const started = c.start_day <= today;
-        const kept = challengeKept(c, days);
-        const result = !started
-          ? `starts ${format(parseISO(c.start_day), 'd MMM')}`
-          : c.kind === 'once'
-            ? c.done_at
-              ? 'done ✓'
-              : ended
-                ? 'not done'
-                : 'in progress'
-            : `${days.length} of ${challengeLength(c)} days${kept ? ' ✓' : ended ? '' : ' so far'}`;
-        return (
-          <View key={c.id} className="flex-row items-center gap-3 py-2.5" style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: ng.line, marginTop: i === 0 ? 6 : 0 }}>
-            <Text className="w-[64px] font-inter text-[12px] text-ng-faint">{monthName(c.month, false)}</Text>
-            <Text className="flex-1 font-inter-semibold text-[13.5px] text-ng-ink" numberOfLines={1}>
-              {c.title}
-            </Text>
-            <Text className="font-inter text-[12px]" style={{ color: kept ? ng.emerald : ended ? ng.amber : ng.muted }}>
-              {result}
-            </Text>
-          </View>
-        );
-      })}
-    </Card>
   );
 }

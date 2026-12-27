@@ -18,11 +18,12 @@ const KV_SNAPSHOT_KEY = '@power_app_sync_kv_snapshot';
  * Bump when a build adds synced tables or columns. An older build skips rows it doesn't know
  * while its cursor moves past them, so the first sync on a newer build pulls everything once more.
  */
-const SYNC_SCHEMA = 6;
+const SYNC_SCHEMA = 9;
 const SYNC_SCHEMA_KEY = '@power_app_sync_schema';
 
 /** Settings worth carrying to a new phone (daily counters like dhikr are left out). */
 const KV_KEYS = [
+  '@power_app_coach_profile',
   '@power_app_display_name',
   '@power_app_prayer_coords',
   '@power_app_prayer_offsets',
@@ -41,6 +42,18 @@ const KV_KEYS = [
   '@power_app_ai_prompts',
   '@power_app_about_me',
   '@power_app_reminders',
+  '@power_app_savings_monthly',
+  '@power_app_income',
+  '@power_app_shared_cards',
+  '@power_app_subs_ignored',
+  '@power_app_fixed_costs',
+  '@power_app_networth_history',
+  '@power_app_quick_tiles',
+  '@power_app_qadha',
+  '@power_app_own_transfers',
+  '@power_app_store_categories',
+  '@power_app_payments_deleted',
+  '@power_app_refunds_done',
 ];
 
 type CloudRow = {

@@ -1,7 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { rememberDeletedPayment } from '../services/deletedPayments';
 import * as Crypto from 'expo-crypto';
 import { addDays, endOfDay, startOfDay } from 'date-fns';
 import { computeGoalTargetDate } from '../utils/goalHorizon';
+import { guessSubcategory, validSubcategory } from '../data/expenseSubcategories';
 import { formatRepeat, occurrenceAfter, occurrenceBefore, occurrenceFrom, parseRepeat, taskRepeat } from '../utils/taskRepeat';
 import type {
   ExpenseCategoryTargetRow,
@@ -350,6 +353,17 @@ export async function getHabitRelapses(
   );
 }
 
+export async function updateHabit(
+  db: SQLiteDatabase,
+  id: string,
+  patch: Partial<Pick<HabitRow, 'title' | 'description'>>,
+): Promise<void> {
+  const cur = await db.getFirstAsync<HabitRow>('SELECT * FROM habits WHERE id = ?', [id]);
+  if (!cur) return;
+  const n = { ...cur, ...patch };
+  await db.runAsync('UPDATE habits SET title = ?, description = ? WHERE id = ?', [n.title, n.description, id]);
+}
+
 export async function deleteHabit(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync('DELETE FROM habits WHERE id = ?', [id]);
 }
@@ -539,15 +553,21 @@ export async function insertExpense(
     /** When the purchase happened; defaults to `date` */
     spent_at?: number;
     notes?: string | null;
+    /** Left out: worked out from the category, title, amount and time. */
+    subcategory?: string | null;
   },
 ): Promise<ExpenseRow> {
   const id = Crypto.randomUUID();
   const t = now();
   const currency = input.currency ?? 'AED';
   const spentAt = input.spent_at ?? input.date;
+  const subcategory =
+    input.subcategory !== undefined
+      ? validSubcategory(input.category, input.subcategory)
+      : guessSubcategory({ category: input.category, title: input.title, amount: input.amount, at: spentAt });
   await db.runAsync(
-    `INSERT INTO expenses (id, title, amount, category, currency, is_planned, date, notes, created_at, spent_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO expenses (id, title, amount, category, currency, is_planned, date, notes, created_at, spent_at, subcategory)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.title,
@@ -559,6 +579,7 @@ export async function insertExpense(
       input.notes ?? null,
       t,
       spentAt,
+      subcategory,
     ],
   );
   const row = await db.getFirstAsync<ExpenseRow>('SELECT * FROM expenses WHERE id = ?', [id]);
@@ -574,24 +595,32 @@ export async function getExpense(db: SQLiteDatabase, id: string): Promise<Expens
 export async function updateExpense(
   db: SQLiteDatabase,
   id: string,
-  patch: Partial<Pick<ExpenseRow, 'title' | 'amount' | 'category' | 'date' | 'spent_at' | 'notes'>>,
+  patch: Partial<Pick<ExpenseRow, 'title' | 'amount' | 'category' | 'date' | 'spent_at' | 'notes' | 'subcategory'>>,
 ): Promise<ExpenseRow | null> {
   const cur = await getExpense(db, id);
   if (!cur) return null;
   const next = { ...cur, ...patch };
-  await db.runAsync('UPDATE expenses SET title = ?, amount = ?, category = ?, date = ?, spent_at = ?, notes = ? WHERE id = ?', [
+  const guess = (e: ExpenseRow) => guessSubcategory({ category: e.category, title: e.title, amount: e.amount, at: e.spent_at ?? e.date });
+  // Still the rules' pick (not changed by hand): follow edits to the category, time or amount.
+  if (patch.subcategory === undefined && (cur.subcategory ?? null) === guess(cur)) next.subcategory = guess(next);
+  next.subcategory = validSubcategory(next.category, next.subcategory) ?? (patch.subcategory === undefined ? guess(next) : null);
+  await db.runAsync('UPDATE expenses SET title = ?, amount = ?, category = ?, date = ?, spent_at = ?, notes = ?, subcategory = ? WHERE id = ?', [
     next.title,
     next.amount,
     next.category,
     next.date,
     next.spent_at,
     next.notes,
+    next.subcategory ?? null,
     id,
   ]);
   return cur;
 }
 
 export async function deleteExpense(db: SQLiteDatabase, id: string): Promise<void> {
+  // From a bank SMS: the message is still on the phone, so remember not to log it again.
+  const row = await db.getFirstAsync<{ source: string | null }>('SELECT source FROM expenses WHERE id = ?', [id]);
+  if (row?.source) await rememberDeletedPayment(row.source);
   await db.runAsync('DELETE FROM expenses WHERE id = ?', [id]);
 }
 

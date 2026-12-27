@@ -4,8 +4,10 @@ import {
   Pressable,
   Text,
   TextInput,
-  View, KeyboardAvoidingView
+  View,
 } from 'react-native';
+import { useAutoFocus } from '../hooks/useAutoFocus';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { useTheme } from '../context/ThemeContext';
 
@@ -26,6 +28,7 @@ export function SimplePrompt({
   onSubmit,
   onCancel,
 }: Props) {
+  const focusRef = useAutoFocus(visible);
   const { isDark } = useTheme();
   const [value, setValue] = useState(initialValue);
 
@@ -49,12 +52,12 @@ export function SimplePrompt({
         >
           <Text className={`text-lg font-semibold ${ink}`}>{title}</Text>
           <TextInput
+              ref={focusRef}
             value={value}
             onChangeText={setValue}
             placeholder={placeholder}
             placeholderTextColor={isDark ? '#6F7D76' : '#9AA8A1'}
             className={`mt-4 rounded-2xl border px-4 py-3 text-base ${ink} ${isDark ? 'border-dink-muted/40 bg-dsurface' : 'border-ink-faint/30 bg-surface'}`}
-            autoFocus
             returnKeyType="done"
             onSubmitEditing={() => onSubmit(value.trim())}
           />

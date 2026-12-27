@@ -1,11 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { addDays, format, isSaturday, parseISO, startOfDay } from 'date-fns';
+import { addDays, format, isSaturday, parseISO, startOfDay, subDays } from 'date-fns';
 
 import { getChallenges } from '../db/challengeRepos';
 import { getJourney, getJourneyStart } from '../db/journeyRepos';
 import { areaName } from '../journey/areas';
+import { deenTonight, prayerGate } from '../journey/autoTicks';
+import { habitsKept, habitsOn } from '../journey/tonight';
 import { monthKey } from '../journey/challenges';
-import { areaState, closestCamps, dayKey, isCounted, missedYesterday, needOf, nightKey, parseJson, targetTaps, weekKey, weekTargets } from '../journey/engine';
+import { areaState, currentLine, dayKey, isCounted, levelDeadline, levelTodos, needOf, nightKey, parseJson, sharedLevel, targetTaps, weekKey, weekTargets } from '../journey/engine';
 import type { NotifPrefs } from './prefs';
 
 /**
@@ -34,6 +36,12 @@ export async function planJourney(db: SQLiteDatabase, p: NotifPrefs, now: number
   const nightAreas = states.filter((s) => s.area.cadence === 'night');
   const has = (a: string) => states.some((s) => s.area.area === a);
   const row = (area: string, day: string) => data.nights.find((n) => n.area === area && n.day === day);
+  // A night counts from the prayer card for Deen; Habits not logged count as kept.
+  const deenNeed = needOf(nightAreas.find((s) => s.area.area === 'deen')?.line);
+  const maxCigs = needOf(nightAreas.find((s) => s.area.area === 'habits')?.line).maxCigs ?? 0;
+  const keptOn = async (area: string, day: string) =>
+    area === 'deen' ? (await deenTonight(db, day, deenNeed)).prayersOk : area === 'habits' ? habitsKept(habitsOn(data.nights, day), maxCigs) : !!row(area, day) && isCounted(row(area, day)!);
+  const prayedTonight = has('deen') ? await keptOn('deen', night) : true;
 
   const { challenges, days } = await getChallenges(db);
   const challengeOn = (day: string) => challenges.find((c) => c.month === monthKey(day) && c.kind === 'daily' && c.start_day <= day && c.end_day >= day);
@@ -41,8 +49,7 @@ export async function planJourney(db: SQLiteDatabase, p: NotifPrefs, now: number
   // What's still open tonight, in the order the Daily card shows it.
   const openTonight = (day: string, isTonight: boolean): string[] => {
     const left: string[] = [];
-    if (has('deen') && !(isTonight && row('deen', day) && isCounted(row('deen', day)!))) left.push('Deen');
-    if (has('habits') && !(isTonight && parseJson<{ pmo?: boolean | null }>(row('habits', day)?.answers_json)?.pmo != null)) left.push('Habits');
+    if (has('deen') && !(isTonight && prayedTonight)) left.push('Prayers');
     if (has('selfcare') && !(isTonight && parseJson<{ routine?: boolean }>(row('selfcare', day)?.answers_json)?.routine)) left.push('Night routine');
     const c = challengeOn(day);
     if (c && !(isTonight && (days[c.id] ?? []).includes(day))) left.push(c.title);
@@ -75,10 +82,9 @@ export async function planJourney(db: SQLiteDatabase, p: NotifPrefs, now: number
     // Don't miss twice: this morning if last night slipped; tomorrow morning if tonight isn't counted yet
     // (re-planning after tonight's check-in takes that one away).
     if (p.journeyMissed && i <= 1) {
-      const slipped =
-        i === 0
-          ? nightAreas.filter((s) => missedYesterday(s.area, data.nights, key))
-          : nightAreas.filter((s) => key > s.area.camp_started && !(row(s.area.area, night) && isCounted(row(s.area.area, night)!)));
+      const before = i === 0 ? dayKey(subDays(d, 1)) : night;
+      const slipped: typeof nightAreas = [];
+      for (const s of nightAreas) if (before >= s.area.camp_started && before >= start && !(await keptOn(s.area.area, before))) slipped.push(s);
       if (slipped.length) {
         out.push({
           id: `journey-missed-${key}`,
@@ -117,7 +123,7 @@ export async function planJourney(db: SQLiteDatabase, p: NotifPrefs, now: number
   return out;
 }
 
-/** One line for the morning brief: the journey day and the closest camp. */
+/** One line for the morning brief: the journey day, the level, and what's left for the next one. */
 export async function journeyBriefLine(db: SQLiteDatabase, now: number): Promise<string | null> {
   const data = await getJourney(db, new Date(now));
   if (!data.areas.length) return null;
@@ -125,11 +131,11 @@ export async function journeyBriefLine(db: SQLiteDatabase, now: number): Promise
   const start = (await getJourneyStart()) ?? data.areas.map((a) => a.camp_started).sort()[0]!;
   if (today < start) return `Journey starts ${format(parseISO(start), 'd MMM')}`;
   const day = Math.round((parseISO(today).getTime() - parseISO(start).getTime()) / 86_400_000) + 1;
-  const states = data.areas.map((a) => areaState(a, data.items, data.nights, data.weeks, today));
-  const ready = states.find((s) => s.canClimb);
-  if (ready) return `Day ${day} · ${areaName(ready.area.area)} reaches camp ${ready.area.camp + 1} today ✓`;
-  const close = closestCamps(states)[0];
-  if (!close || !close.left) return `Journey day ${day}`;
-  const unit = close.progress.unit === 'nights' ? (close.left === 1 ? 'night' : 'nights') : close.left === 1 ? 'week' : 'weeks';
-  return `Day ${day} · ${areaName(close.area.area)}: ${close.left} more ${unit} to camp ${close.area.camp + 1}`;
+  const level = sharedLevel(data.areas.map((a) => a.camp));
+  const left = levelTodos(data.items, level).open.length;
+  const deen = data.areas.find((a) => a.area === 'deen');
+  const gate = deen ? await prayerGate(db, level, deen.camp_started, today, needOf(currentLine(data.items.filter((i) => i.area === 'deen'), level))).catch(() => null) : null;
+  const prayerDays = gate && !gate.met ? gate.need - gate.kept : 0;
+  const parts = [left ? `${left} to-do${left === 1 ? '' : 's'}` : null, prayerDays ? `${prayerDays} prayer day${prayerDays === 1 ? '' : 's'}` : null].filter(Boolean);
+  return `Day ${day} · Level ${level} · ${parts.length ? `${parts.join(' and ')} left for Level ${level + 1} by ${format(parseISO(levelDeadline(level)), 'd MMM')}` : `ready for Level ${level + 1}`}`;
 }

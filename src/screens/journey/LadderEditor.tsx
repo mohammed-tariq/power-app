@@ -16,7 +16,7 @@ const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const KIND_MARK: Record<JourneyItemRow['kind'], string> = { line: '▬', rhythm: '↻', milestone: '◇' };
 
-/** The whole ladder in edit mode: ✎ on every line and task, and "+ Add a task" under each camp. */
+/** The whole ladder in edit mode: ✎ on every line and task, and "+ Add a task" under each level. */
 export function LadderEditList({
   items,
   camp,
@@ -37,7 +37,7 @@ export function LadderEditList({
         return (
           <Card key={lvl} style={{ gap: 0, paddingVertical: 12 }}>
             <Text className="pb-1 font-inter-semibold text-[11px]" style={{ color: lvl === camp ? ng.amber : ng.muted, letterSpacing: 0.6 }}>
-              CAMP {lvl}
+              LEVEL {lvl}
               {lvl === camp ? " · YOU'RE HERE" : ''}
             </Text>
             {at.map((it, k) => (
@@ -58,7 +58,7 @@ export function LadderEditList({
               </Pressable>
             ))}
             <Pressable accessibilityRole="button" onPress={() => onAdd(lvl)} hitSlop={6} className="pt-2">
-              <Text className="font-inter-semibold text-[12.5px] text-ng-emerald">+ Add a task to camp {lvl}</Text>
+              <Text className="font-inter-semibold text-[12.5px] text-ng-emerald">+ Add a task to Level {lvl}</Text>
             </Pressable>
           </Card>
         );
@@ -124,9 +124,9 @@ export function ItemEditSheet({ item, cadence, onClose }: { item: JourneyItemRow
           changes.push('weekly counts');
       }
     }
-    if (level !== item.level) changes.push(`camp ${item.level} → ${level}`);
+    if (level !== item.level) changes.push(`level ${item.level} → ${level}`);
     const what = isLine ? 'line' : item.kind === 'rhythm' ? 'rhythm' : 'task';
-    await editLadderItem(db, item, patch, `Camp ${item.level} ${what}: ${changes.join(', ') || 'edited'}`);
+    await editLadderItem(db, item, patch, `Level ${item.level} ${what}: ${changes.join(', ') || 'edited'}`);
     bump();
     onClose();
   };
@@ -150,7 +150,7 @@ export function ItemEditSheet({ item, cadence, onClose }: { item: JourneyItemRow
   return (
     <Sheet visible={!!item} onClose={onClose}>
       <Text className="font-display text-xl text-ng-ink">
-        Camp {item.level} · {isLine ? (cadence === 'night' ? 'nightly line' : 'weekly line') : item.kind === 'rhythm' ? 'rhythm' : 'task'}
+        Level {item.level} · {isLine ? (cadence === 'night' ? 'nightly line' : 'weekly line') : item.kind === 'rhythm' ? 'rhythm' : 'task'}
       </Text>
       <Field label={isLine ? (cadence === 'night' ? 'What counts each night' : 'What counts each week') : 'What it is'} value={text} onChangeText={(t) => (setText(t), setError(null))} multiline />
       {isLine ? (
@@ -216,7 +216,7 @@ export function ItemEditSheet({ item, cadence, onClose }: { item: JourneyItemRow
         </View>
       ) : null}
 
-      <Text className="font-inter text-[13px] text-ng-muted">Camp</Text>
+      <Text className="font-inter text-[13px] text-ng-muted">Level</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {Array.from({ length: CAMPS }, (_, i) => i + 1).map((n) => (
           <Pressable
@@ -261,9 +261,9 @@ export function AddItemSheet({ area, level, onClose }: { area: JourneyItemRow['a
   };
   return (
     <Sheet visible={level != null} onClose={onClose}>
-      <Text className="font-display text-xl text-ng-ink">New task · camp {level}</Text>
+      <Text className="font-display text-xl text-ng-ink">New task · Level {level}</Text>
       <Field label="Task" value={text} onChangeText={(t) => (setText(t), setError(null))} placeholder="Book the physio follow-up" autoFocus />
-      <Muted className="text-xs">A task is done once. The camp climbs when its line is kept and its tasks are done.</Muted>
+      <Muted className="text-xs">A task is done once. It shows in Journey's to-dos when you reach its level.</Muted>
       {error ? <Text className="font-inter text-[13px] text-ng-danger">{error}</Text> : null}
       <Button label="Add task" onPress={() => void add()} />
     </Sheet>

@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 
 export type ExpenseCategoryId =
-  | 'food'
   | 'groceries'
+  | 'food'
   | 'transport'
-  | 'shopping'
-  | 'weekend_fun'
-  | 'health'
-  | 'entertainment'
   | 'internet_bills'
+  | 'subscriptions'
+  | 'shopping'
+  | 'entertainment'
+  | 'health'
+  | 'charity'
   | 'other';
 
 export type ExpenseCategoryDef = {
@@ -17,25 +18,33 @@ export type ExpenseCategoryDef = {
   icon: keyof typeof Ionicons.glyphMap;
 };
 
-/** Quick-tap categories (stored as `category` string in DB). */
+/**
+ * Quick-tap categories (stored as `category` string in DB). Planned from Nov–Dec 2026 spending: ids stay stable,
+ * labels say what's in them ("food" is eating out; "internet_bills" is the phone and internet bill).
+ */
 export const EXPENSE_CATEGORIES: ExpenseCategoryDef[] = [
-  { id: 'food', label: 'Food', icon: 'restaurant-outline' },
   { id: 'groceries', label: 'Groceries', icon: 'cart-outline' },
+  { id: 'food', label: 'Eating out', icon: 'restaurant-outline' },
   { id: 'transport', label: 'Transport', icon: 'car-outline' },
+  { id: 'internet_bills', label: 'Phone & internet', icon: 'wifi-outline' },
+  { id: 'subscriptions', label: 'Subscriptions', icon: 'repeat-outline' },
   { id: 'shopping', label: 'Shopping', icon: 'bag-outline' },
-  { id: 'weekend_fun', label: 'Weekend fun', icon: 'wine-outline' },
-  { id: 'health', label: 'Health', icon: 'medical-outline' },
-  { id: 'entertainment', label: 'Entertainment', icon: 'film-outline' },
-  { id: 'internet_bills', label: 'Internet & bills', icon: 'wifi-outline' },
+  { id: 'entertainment', label: 'Fun', icon: 'film-outline' },
+  { id: 'health', label: 'Care & health', icon: 'medical-outline' },
+  { id: 'charity', label: 'Sadaqah', icon: 'heart-outline' },
   { id: 'other', label: 'Other', icon: 'ellipsis-horizontal-circle-outline' },
 ];
 
 export const DEFAULT_EXPENSE_CATEGORY: ExpenseCategoryId = 'other';
 
 const LEGACY_LABELS: Record<string, string> = {
-  cafe: 'Food',
-  bills: 'Internet & bills',
+  cafe: 'Eating out',
+  bills: 'Phone & internet',
+  weekend_fun: 'Fun',
 };
+
+/** Retired ids and where their spending now counts. */
+const LEGACY_IDS: Record<string, ExpenseCategoryId> = { weekend_fun: 'entertainment', cafe: 'food', bills: 'internet_bills' };
 
 export function labelForCategoryId(id: string | null | undefined): string {
   if (!id) return 'Other';
@@ -48,5 +57,5 @@ export function labelForCategoryId(id: string | null | undefined): string {
 export function normalizeExpenseCategoryId(id: string | null | undefined): ExpenseCategoryId {
   const c = id ?? 'other';
   if (EXPENSE_CATEGORIES.some((x) => x.id === c)) return c as ExpenseCategoryId;
-  return 'other';
+  return LEGACY_IDS[c] ?? 'other';
 }

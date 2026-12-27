@@ -28,6 +28,8 @@ export type AiRequest = {
   messages: AiMessage[];
   tools?: AiToolSpec[];
   maxTokens?: number;
+  /** Look something up with Google Search instead of a normal reply (Gemini only). */
+  webSearch?: boolean;
 };
 
 export type AiResponse = {
@@ -46,6 +48,8 @@ export class AiError extends Error {
   ) {
     super(message);
   }
+  /** Set when the provider connection dropped before any reply; safe to retry. */
+  dropped?: boolean;
 }
 
 export const textOf = (blocks: AiBlock[]) =>
